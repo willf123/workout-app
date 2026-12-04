@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Workout App
 
-## Getting Started
+A mobile-first progressive web app that combines AI food logging, a workout tracker and an AI fitness coach, with XP and levels to keep you coming back.
 
-First, run the development server:
+> **Status: in development.** The scaffold and infrastructure are in place; features are being built phase by phase. See [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md).
+
+## Planned features
+- **AI food logging.** Snap a photo, say what you ate or type it. Gemini estimates each item's calories and macros, and you review and edit before saving.
+- **Workout tracker.** Sets, reps and weight with per-session tonnage, plus cardio with MET-based calorie burn.
+- **AI coach.** A chat coach that knows today's food and training.
+- **Personal targets.** Calorie and macro targets from your profile (metric or imperial), which you can override.
+- **One-tap demo.** Try it as a guest with a sample week of data, then keep what you logged when you create an account.
+
+## Tech stack
+- [Next.js 16](https://nextjs.org) (App Router), React 19, TypeScript
+- Tailwind CSS 4 and [shadcn/ui](https://ui.shadcn.com)
+- [Supabase](https://supabase.com): Postgres with row-level security, auth (Google, email + password, anonymous guests) and storage
+- Google Gemini for photo analysis and the coach
+- Vitest and Playwright, with GitHub Actions CI
+- Hosted on Vercel
+
+## Running locally
+Requires Node 24.
 
 ```bash
+npm install
+cp .env.example .env.local   # then fill in your Supabase and Gemini keys
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Generate Next.js route types, then `tsc --noEmit` |
+| `npm test` | Unit tests (Vitest) |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Docs
+- [Product spec](docs/SPEC.md)
+- [Implementation plan](docs/IMPLEMENTATION-PLAN.md)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Built by William Fiore.
