@@ -3,7 +3,12 @@
 A mobile-first PWA that combines AI food logging (photo, voice, text), an exercise tracker, an AI fitness coach and gamification. It's a public portfolio project by William Fiore.
 
 ## Status
-Phase 1 (scaffold) is in progress as of 2026-12-04. The local code is done: Next.js 16.5, shadcn (radix-nova), Supabase SSR helpers, `proxy.ts`, Vitest, ESLint and CI. Still to do: Supabase auth settings, Vercel project and env vars, and the first push to GitHub.
+Phase 1 (scaffold and infra) is done as of 2026-12-04. Next is Phase 2 (schema and security).
+
+- Repo: github.com/willf123/workout-app (public). CI runs lint, typecheck and tests on push to `main`.
+- Vercel: project `workout-app` (team `willf123-2697s-projects`), Node 24.x, functions in `iad1`. Public production URL: https://workout-app-livid-xi.vercel.app. Team-scoped URLs and previews sit behind Vercel login (Standard Protection).
+- Supabase: project in us-east-1. Anonymous, email + password (confirmation on) and Google are enabled. The Google OAuth app is still in Testing mode; publishing it needs a home page and `/privacy` URL.
+- Supabase's built-in mailer only sends to team members, so email sign-up needs Resend SMTP plus a domain before launch (still undecided).
 
 ## Commands
 - `npm run dev` / `npm run build`
