@@ -3,7 +3,10 @@
 A mobile-first PWA that combines AI food logging (photo, voice, text), an exercise tracker, an AI fitness coach and gamification. It's a public portfolio project by William Fiore.
 
 ## Status
-Phase 1 (scaffold and infra) is done as of 2026-12-04. Next is Phase 2 (schema and security).
+Phase 1 (scaffold and infra) was done 2026-12-04. Phase 2 (schema and security) was done 2026-12-07: migrations are applied to the live project and `npm run test:db` passes. Next is Phase 3 (AI logging core), which needs `GEMINI_API_KEY` in `.env.local` and in Vercel.
+
+- Schema additions beyond SPEC.md: `profiles.onboarded_at` (proxy uses it to tell a finished profile from an unfinished one; cleared when a guest converts) and `progress.active_days` (matches the coach's `Progress` type).
+- Built-in exercises are not seeded yet; that comes with the exercise-tracker phase (`lib/exercise/catalog.ts`).
 
 - Repo: github.com/willf123/workout-app (public). CI runs lint, typecheck and tests on push to `main`.
 - Vercel: project `workout-app` (team `willf123-2697s-projects`), Node 24.x, functions in `iad1`. Public production URL: https://workout-app-livid-xi.vercel.app. Team-scoped URLs and previews sit behind Vercel login (Standard Protection).
@@ -12,7 +15,14 @@ Phase 1 (scaffold and infra) is done as of 2026-12-04. Next is Phase 2 (schema a
 
 ## Commands
 - `npm run dev` / `npm run build`
-- `npm run lint`, `npm run typecheck` (runs `next typegen` first so the global `LayoutProps`/`PageProps` types exist), `npm test` (Vitest, `tests/unit/`)
+- `npm run lint`, `npm run typecheck` (runs `next typegen` first so the global `LayoutProps`/`PageProps` types exist), `npm test` (Vitest, `tests/unit/`, offline, runs in CI)
+- `npm run test:db`: security tests in `tests/db/` against the live Supabase project from `.env.local`. They create throwaway guests and clean up after themselves. Not run in CI.
+- `npm run db:push` (apply new migrations), `npm run db:types` (regenerate `lib/supabase/database.types.ts`). The Supabase CLI is pinned in devDependencies and linked to the project. CLI v3 targets a local stack by default, so remote commands need `--remote` (the scripts include it).
+
+## Database rules
+- New migrations go in `supabase/migrations/`. Default privileges are closed: every new table needs explicit GRANTs plus RLS, and every new function needs an explicit `grant execute` (functions get none by default).
+- `progress` and `ai_usage` are written only by the server (service role or `security definer` functions). Never grant clients write access to them.
+- `ai_usage` dates come from `increment_ai_usage()`, computed in America/New_York. Don't compute cap dates in app code.
 
 ## Env vars
 See `.env.example`. Supabase uses the new key names: `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` (server only, via `createAdminClient()` in `lib/supabase/server.ts`).

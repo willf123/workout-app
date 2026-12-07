@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import type { Database } from "./database.types";
 import { supabaseEnv } from "./env";
 
 /**
@@ -12,7 +13,7 @@ export async function createClient() {
   const { url, publishableKey } = supabaseEnv();
   const cookieStore = await cookies();
 
-  return createServerClient(url, publishableKey, {
+  return createServerClient<Database>(url, publishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -38,7 +39,7 @@ export async function createClient() {
 export function createAdminClient() {
   const secret = process.env.SUPABASE_SECRET_KEY;
   if (!secret) throw new Error("SUPABASE_SECRET_KEY is not set");
-  return createSupabaseClient(supabaseEnv().url, secret, {
+  return createSupabaseClient<Database>(supabaseEnv().url, secret, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
