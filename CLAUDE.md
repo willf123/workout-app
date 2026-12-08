@@ -3,10 +3,14 @@
 A mobile-first PWA that combines AI food logging (photo, voice, text), an exercise tracker, an AI fitness coach and gamification. It's a public portfolio project by William Fiore.
 
 ## Status
-Phase 1 (scaffold and infra) was done 2026-12-04. Phase 2 (schema and security) was done 2026-12-07: migrations are applied to the live project and `npm run test:db` passes. Phase 3 (AI logging core) backend was done 2026-12-08: `/api/analyze`, caps, parsing and Gemini client, with unit and live tests passing. Next are the Phase 3 UI (review card, save flow, manual-form fallback) and the privacy note.
+Phase 1 (scaffold and infra) was done 2026-12-04. Phase 2 (schema and security) was done 2026-12-07: migrations are applied to the live project and `npm run test:db` passes. Phase 3 (AI logging core) was done 2026-12-08: `/api/analyze`, caps, the Gemini client, and `/log` (photo or description → review card → save, with the manual form as the fallback for every error), plus `/privacy`. Next is Phase 4 (diary, favorites, past days).
+
+- `/log` needs a session, but sign-in and the guest demo come in Phase 5. Until then, test it by creating an anonymous user in the browser (Supabase `/auth/v1/signup` with the publishable key) and setting the `sb-<ref>-auth-token` cookie.
+- Saving runs as a server action (`app/(app)/log/actions.ts`) under the user's session, so RLS and storage policies apply. It undoes the photo and meal if a later step fails. XP for logging a meal arrives with gamification.
 
 - Gemini runs on the free tier (billing disabled on Google Cloud project `workout-app-516717`). Limits are per project per model: `gemini-3.5-flash-lite` 15 RPM / 500 RPD, `gemini-3.6-flash` 5 RPM / 20 RPD (AI Studio, 2026-12-08). RPD resets at midnight Pacific. The privacy note must say Google may use prompts and photos to improve its products.
-- So flash-lite is the default for analyze and chat, and a busy answer (429 or 5xx) falls back once to `GEMINI_FALLBACK_MODEL` (default `gemini-3.6-flash`, `none` turns it off) within the same 15 s budget. See `lib/ai/models.ts`.
+- So flash-lite is the default for analyze and chat, and a busy answer (429 or 5xx) falls back once to `GEMINI_FALLBACK_MODEL` (default `gemini-3.6-flash`, `none` turns it off) within the same 15 s budget. The first model gets at most 10 s of it, so a stalled model doesn't use up the fallback's time. Google rejects request deadlines under 10 s, so per-attempt cutoffs use an AbortSignal, not `httpOptions.timeout`. See `lib/ai/models.ts` and `lib/ai/gemini.ts`.
+- Google often answers free-tier calls with 503 "high demand" or stalls, especially on flash-lite. That's expected; the manual form covers it.
 - Global caps in `lib/limits/caps.ts`: analyze 300 + chat 100 = 80% of flash-lite's 500 RPD. Override with `AI_GLOBAL_CAP_ANALYZE` / `AI_GLOBAL_CAP_CHAT`.
 
 - Schema additions beyond SPEC.md: `profiles.onboarded_at` (proxy uses it to tell a finished profile from an unfinished one; cleared when a guest converts) and `progress.active_days` (matches the coach's `Progress` type).
@@ -22,7 +26,7 @@ Phase 1 (scaffold and infra) was done 2026-12-04. Phase 2 (schema and security) 
 - `npm run lint`, `npm run typecheck` (runs `next typegen` first so the global `LayoutProps`/`PageProps` types exist), `npm test` (Vitest, `tests/unit/`, offline, runs in CI)
 - `npm run test:db`: security tests in `tests/db/` against the live Supabase project from `.env.local`. They create throwaway guests and clean up after themselves. Not run in CI.
 - `npm run test:ai`: live tests in `tests/live/` that make real Gemini calls (watch the 5 RPM limit). The photo test runs only if `TEST_FOOD_PHOTO` points to a local image; the route test runs only if `TEST_BASE_URL` points to a running dev server. Not run in CI.
-- Vitest sometimes fails every file with "Cannot read properties of undefined (reading 'config')" on the first run after a config edit or `next typegen`. Rerunning fixes it.
+- Vitest sometimes fails every file with "Cannot read properties of undefined (reading 'config')". Deleting `node_modules/.vite` fixes it reliably; plain reruns sometimes do.
 - `cacheComponents` is on in `next.config.ts`, so route files can't export `runtime`, `dynamic`, `revalidate` or `fetchCache` (`maxDuration` is fine).
 - `npm run db:push` (apply new migrations), `npm run db:types` (regenerate `lib/supabase/database.types.ts`). The Supabase CLI is pinned in devDependencies and linked to the project. CLI v3 targets a local stack by default, so remote commands need `--remote` (the scripts include it).
 

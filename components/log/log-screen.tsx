@@ -1,0 +1,534 @@
+"use client";
+
+import {
+  Camera,
+  CircleCheck,
+  ImagePlus,
+  Loader2,
+  PencilLine,
+  RotateCcw,
+  Sparkles,
+  TriangleAlert,
+  Type,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { saveMeal, type SaveMealResult } from "@/app/(app)/log/actions";
+import { ItemEditor } from "@/components/log/item-editor";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { AnalyzeResponse } from "@/lib/ai/api";
+import { MAX_TEXT_CHARS } from "@/lib/ai/input";
+import { compressPhoto, PhotoReadError } from "@/lib/image/compress";
+import {
+  blankDraft,
+  checkDrafts,
+  draftFromItem,
+  type DraftErrors,
+  type DraftItem,
+} from "@/lib/meals/draft";
+import { MEAL_TYPES, type MealType } from "@/lib/meals/time";
+
+// The log flow: capture (photo or text) -> analyzing -> review card -> save.
+// Any AI failure lands on the manual form with the error shown above it, so
+// the user can always finish logging the meal.
+
+type Mode = "photo" | "text";
+type Stage =
+  | { kind: "capture" }
+  | { kind: "analyzing"; label: string }
+  | { kind: "review"; source: Mode; aiRaw: unknown; dropped: number; remaining: number }
+  | { kind: "manual"; error: string | null }
+  | { kind: "saved"; kcal: number; mealType: MealType };
+
+const MEAL_LABELS: Record<MealType, string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  dinner: "Dinner",
+  snack: "Snack",
+};
+
+/** Browser-side limit on waiting for /api/analyze (the server stops Gemini at 15 s). */
+const CLIENT_TIMEOUT_MS = 25_000;
+
+const newKey = () => crypto.randomUUID();
+
+export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
+  const [mode, setMode] = useState<Mode>("photo");
+  const [stage, setStage] = useState<Stage>({ kind: "capture" });
+  const [text, setText] = useState("");
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [drafts, setDrafts] = useState<DraftItem[]>([]);
+  const [errors, setErrors] = useState<Record<string, DraftErrors>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [mealType, setMealType] = useState<MealType>(defaultMealType);
+  const [saving, startSaving] = useTransition();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pending = useRef<AbortController | null>(null);
+
+  function replacePhoto(next: { blob: Blob; url: string } | null) {
+    if (photo) URL.revokeObjectURL(photo.url);
+    setPhoto(next);
+  }
+
+  function clearForm() {
+    setErrors({});
+    setFormError(null);
+  }
+
+  function openManual(error: string | null) {
+    setDrafts((current) => (current.length > 0 ? current : [blankDraft(newKey())]));
+    clearForm();
+    setStage({ kind: "manual", error });
+  }
+
+  function startOver() {
+    pending.current?.abort();
+    pending.current = null;
+    replacePhoto(null);
+    setText("");
+    setDrafts([]);
+    clearForm();
+    setMealType(defaultMealType);
+    setStage({ kind: "capture" });
+  }
+
+  async function analyze(body: FormData, source: Mode) {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setStage({ kind: "analyzing", label: "Estimating calories…" });
+    const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+
+    let result: AnalyzeResponse;
+    try {
+      const res = await fetch("/api/analyze", { method: "POST", body, signal: controller.signal });
+      result = (await res.json()) as AnalyzeResponse;
+    } catch {
+      result = {
+        ok: false,
+        error: {
+          code: "ai_error",
+          message: controller.signal.aborted
+            ? "The AI took too long. Try again or add it by hand."
+            : navigator.onLine
+              ? "We couldn't reach the AI. Try again or add it by hand."
+              : "You're offline. Add the meal by hand and save it when you're back online.",
+        },
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+
+    // Cancelled, or replaced by a newer request: drop this answer.
+    if (pending.current !== controller) return;
+    pending.current = null;
+
+    if (result.ok) {
+      setDrafts(result.items.map((item) => draftFromItem(item, newKey())));
+      clearForm();
+      setStage({
+        kind: "review",
+        source,
+        aiRaw: result.ai_raw,
+        dropped: result.dropped,
+        remaining: result.remaining,
+      });
+    } else {
+      setDrafts([blankDraft(newKey())]);
+      clearForm();
+      setStage({ kind: "manual", error: result.error.message });
+    }
+  }
+
+  async function onPhotoChosen(file: File) {
+    setStage({ kind: "analyzing", label: "Preparing photo…" });
+    let blob: Blob;
+    try {
+      blob = await compressPhoto(file);
+    } catch (err) {
+      replacePhoto(null);
+      setDrafts([blankDraft(newKey())]);
+      clearForm();
+      setStage({
+        kind: "manual",
+        error: err instanceof PhotoReadError ? err.message : new PhotoReadError().message,
+      });
+      return;
+    }
+    replacePhoto({ blob, url: URL.createObjectURL(blob) });
+    await analyzePhoto(blob);
+  }
+
+  async function analyzePhoto(blob: Blob) {
+    const body = new FormData();
+    body.set("photo", blob, "meal.jpg");
+    await analyze(body, "photo");
+  }
+
+  async function analyzeText() {
+    const body = new FormData();
+    body.set("text", text.trim());
+    await analyze(body, "text");
+  }
+
+  function cancelAnalyze() {
+    pending.current?.abort();
+    pending.current = null;
+    setStage({ kind: "capture" });
+  }
+
+  function save() {
+    const check = checkDrafts(drafts);
+    if (!check.ok) {
+      setErrors(check.errors);
+      setFormError(check.message);
+      return;
+    }
+    clearForm();
+
+    const fromReview = stage.kind === "review";
+    const form = new FormData();
+    form.set(
+      "meal",
+      JSON.stringify({
+        meal_type: mealType,
+        source: fromReview ? stage.source : "manual",
+        items: check.items,
+        ai_raw: fromReview ? stage.aiRaw : undefined,
+      }),
+    );
+    if (photo) form.set("photo", photo.blob, "meal.jpg");
+    const kcal = Math.round(check.items.reduce((sum, item) => sum + item.kcal, 0));
+    const savedType = mealType;
+
+    startSaving(async () => {
+      let result: SaveMealResult;
+      try {
+        result = await saveMeal(form);
+      } catch {
+        result = { ok: false, message: "We couldn't reach the server. Check your connection and try again." };
+      }
+      if (!result.ok) {
+        setFormError(result.message);
+        return;
+      }
+      toast.success(`Saved to ${MEAL_LABELS[savedType].toLowerCase()}`);
+      replacePhoto(null);
+      setText("");
+      setDrafts([]);
+      setStage({ kind: "saved", kcal, mealType: savedType });
+    });
+  }
+
+  // ---------------------------------------------------------------- views
+
+  if (stage.kind === "saved") {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
+          <CircleCheck className="size-10 text-emerald-600 dark:text-emerald-400" aria-hidden />
+          <div>
+            <p className="text-lg font-semibold">Saved to {MEAL_LABELS[stage.mealType].toLowerCase()}</p>
+            <p className="text-sm text-muted-foreground tabular-nums">{stage.kcal} kcal</p>
+          </div>
+          <Button onClick={startOver}>Log another meal</Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (stage.kind === "analyzing") {
+    return (
+      <Card aria-busy="true">
+        <CardContent className="flex flex-col gap-4">
+          {photo && <MealPhoto url={photo.url} dimmed />}
+          <p className="flex items-center gap-2 text-sm font-medium" role="status">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            {stage.label}
+          </p>
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-16" />
+            <Skeleton className="h-16" />
+          </div>
+          <Button variant="ghost" onClick={cancelAnalyze} className="self-start">
+            Cancel
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const editor = (
+    <ItemEditor
+      items={drafts}
+      errors={errors}
+      onChange={setDrafts}
+      onAdd={() => setDrafts((current) => [...current, blankDraft(newKey())])}
+      disabled={saving}
+    />
+  );
+
+  const saveFooter = (
+    <div className="flex flex-col gap-3">
+      <MealTypePicker value={mealType} onChange={setMealType} disabled={saving} />
+      {formError && (
+        <Alert variant="destructive" role="alert">
+          <TriangleAlert />
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      )}
+      <Button size="lg" onClick={save} disabled={saving} className="h-11">
+        {saving && <Loader2 className="animate-spin" data-icon="inline-start" aria-hidden />}
+        {saving ? "Saving…" : "Save meal"}
+      </Button>
+    </div>
+  );
+
+  if (stage.kind === "review") {
+    return (
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-base">Review your meal</CardTitle>
+            <Badge variant="secondary">
+              <Sparkles data-icon="inline-start" />
+              AI estimate
+            </Badge>
+          </div>
+          <CardDescription>
+            Estimates can be off by 20–40%. Check the portions and fix anything that looks wrong.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {photo && <MealPhoto url={photo.url} />}
+          {stage.dropped > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {stage.dropped} more {stage.dropped === 1 ? "item was" : "items were"} left out. Add{" "}
+              {stage.dropped === 1 ? "it" : "them"} by hand if needed.
+            </p>
+          )}
+          {editor}
+          {saveFooter}
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              {stage.remaining} AI {stage.remaining === 1 ? "log" : "logs"} left today
+            </span>
+            <Button variant="ghost" size="sm" onClick={startOver} disabled={saving}>
+              <RotateCcw data-icon="inline-start" />
+              Start over
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // capture and manual share the tabs
+  const tab = stage.kind === "manual" ? "manual" : mode;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          if (value === "manual") openManual(null);
+          else {
+            setMode(value as Mode);
+            clearForm();
+            setStage({ kind: "capture" });
+          }
+        }}
+      >
+        <TabsList className="w-full">
+          <TabsTrigger value="photo">
+            <Camera aria-hidden />
+            Photo
+          </TabsTrigger>
+          <TabsTrigger value="text">
+            <Type aria-hidden />
+            Describe
+          </TabsTrigger>
+          <TabsTrigger value="manual">
+            <PencilLine aria-hidden />
+            Manual
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {stage.kind === "manual" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Add it by hand</CardTitle>
+            <CardDescription>Enter what you ate. Only a name and calories are required.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {stage.error && (
+              <Alert role="alert">
+                <TriangleAlert />
+                <AlertTitle>The AI couldn&apos;t help this time</AlertTitle>
+                <AlertDescription>{stage.error}</AlertDescription>
+              </Alert>
+            )}
+            {photo && (
+              <div className="relative">
+                <MealPhoto url={photo.url} />
+                <Button
+                  variant="secondary"
+                  size="icon-sm"
+                  className="absolute top-2 right-2"
+                  onClick={() => replacePhoto(null)}
+                  disabled={saving}
+                  aria-label="Don't save the photo"
+                >
+                  <X />
+                </Button>
+              </div>
+            )}
+            {editor}
+            {saveFooter}
+            {stage.error && (
+              <Button variant="ghost" size="sm" onClick={() => setStage({ kind: "capture" })} disabled={saving} className="self-start">
+                <RotateCcw data-icon="inline-start" />
+                Try the AI again
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : mode === "photo" ? (
+        <Card>
+          <CardContent className="flex flex-col gap-3">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={(ev) => {
+                const file = ev.target.files?.[0];
+                ev.target.value = ""; // let the same file be picked again
+                if (file) void onPhotoChosen(file);
+              }}
+            />
+            {photo ? (
+              <>
+                <MealPhoto url={photo.url} />
+                <div className="flex gap-2">
+                  <Button className="flex-1" onClick={() => void analyzePhoto(photo.blob)}>
+                    <Sparkles data-icon="inline-start" />
+                    Estimate again
+                  </Button>
+                  <Button variant="outline" onClick={() => fileInput.current?.click()}>
+                    <ImagePlus data-icon="inline-start" />
+                    Another photo
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <Camera className="size-8" aria-hidden />
+                <span className="text-sm font-medium">Take or choose a photo</span>
+                <span className="text-xs">The AI lists each food with calories and macros.</span>
+              </button>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="flex flex-col gap-3">
+            <Label htmlFor="meal-text">What did you eat?</Label>
+            <Textarea
+              id="meal-text"
+              value={text}
+              maxLength={MAX_TEXT_CHARS}
+              rows={4}
+              placeholder="e.g. 2 scrambled eggs, a slice of sourdough toast with butter and a flat white"
+              onChange={(ev) => setText(ev.target.value)}
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {text.length}/{MAX_TEXT_CHARS}
+              </span>
+              <Button onClick={() => void analyzeText()} disabled={text.trim() === ""}>
+                <Sparkles data-icon="inline-start" />
+                Estimate
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {stage.kind === "capture" && (
+        <p className="text-xs text-muted-foreground">
+          Photos and descriptions go to Google Gemini for the estimate. On the free tier Google may use them to
+          improve its products. <Link href="/privacy" className="underline underline-offset-2">Privacy note</Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MealTypePicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: MealType;
+  onChange: (value: MealType) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span id="meal-type-label" className="text-xs font-medium text-muted-foreground">
+        Meal
+      </span>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        value={value}
+        onValueChange={(next) => next && onChange(next as MealType)}
+        disabled={disabled}
+        aria-labelledby="meal-type-label"
+        className="w-full"
+        spacing={0}
+      >
+        {MEAL_TYPES.map((type) => (
+          <ToggleGroupItem
+            key={type}
+            value={type}
+            // Single-select items are radios (data-state), not aria-pressed buttons.
+            className="flex-1 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          >
+            {MEAL_LABELS[type]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+function MealPhoto({ url, dimmed }: { url: string; dimmed?: boolean }) {
+  return (
+    // A local blob: URL, which next/image can't optimize.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt="Your meal"
+      className={`max-h-64 w-full rounded-lg object-cover transition-opacity ${dimmed ? "opacity-60" : ""}`}
+    />
+  );
+}

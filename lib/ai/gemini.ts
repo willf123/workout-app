@@ -8,6 +8,10 @@ import { ANALYZE_RESPONSE_SCHEMA } from "./parse";
 // Server only: the API key never reaches the browser.
 
 export const ANALYZE_TIMEOUT_MS = 15_000;
+/** Cap on the first model when there's a fallback (flash-lite photos take ~2–9 s). */
+const FIRST_ATTEMPT_MS = 10_000;
+/** Don't start an attempt with less time than this left. */
+const MIN_ATTEMPT_MS = 3_000;
 
 let client: GoogleGenAI | null = null;
 
@@ -57,8 +61,10 @@ export type AnalyzeOutput = {
 /**
  * Asks Gemini to itemize a meal. Returns the raw JSON text; the caller
  * validates it with parseAnalysis(). Throws GeminiError on failure.
- * All attempts share one ANALYZE_TIMEOUT_MS budget; only a "busy" answer
- * moves on to the next model.
+ * All attempts share one ANALYZE_TIMEOUT_MS budget. When a fallback exists,
+ * the first model gets at most FIRST_ATTEMPT_MS of it, so a stalled model
+ * can't use up the time the fallback needs. A busy or slow model moves on to
+ * the next one; any other failure is final.
  */
 export async function analyzeFood(
   input: AnalyzeInput,
@@ -66,19 +72,25 @@ export async function analyzeFood(
 ): Promise<AnalyzeOutput> {
   const started = Date.now();
   const deadline = AbortSignal.timeout(ANALYZE_TIMEOUT_MS);
-  const abort = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const models = analyzeModels();
 
   let lastError: GeminiError | undefined;
-  for (const model of models) {
+  for (const [index, model] of models.entries()) {
     const remaining = ANALYZE_TIMEOUT_MS - (Date.now() - started);
-    if (remaining < 2_000 || abort.aborted) break;
+    if (remaining < MIN_ATTEMPT_MS || deadline.aborted || signal?.aborted) break;
+    const isLast = index === models.length - 1;
+    const attemptMs = isLast ? remaining : Math.min(remaining, FIRST_ATTEMPT_MS);
+    const attempt = AbortSignal.timeout(attemptMs);
+    const abort = AbortSignal.any(signal ? [signal, deadline, attempt] : [deadline, attempt]);
+
     try {
-      const text = await callModel(model, input, abort, remaining);
+      const text = await callModel(model, input, abort);
       return { text, model, latencyMs: Date.now() - started };
     } catch (err) {
-      lastError = toGeminiError(err, deadline);
-      if (lastError.kind !== "busy") throw lastError;
+      lastError = toGeminiError(err, attempt);
+      const retryable = lastError.kind === "busy" || lastError.kind === "timeout";
+      if (!retryable || signal?.aborted) throw lastError;
+      if (!isLast) console.warn(`[gemini] ${model} ${lastError.kind}; trying the next model`);
     }
   }
   throw lastError ?? new GeminiError("timeout", "Gemini took too long");
@@ -88,7 +100,6 @@ async function callModel(
   model: string,
   input: AnalyzeInput,
   abortSignal: AbortSignal,
-  timeoutMs: number,
 ): Promise<string> {
   const parts: Part[] =
     input.kind === "photo"
@@ -114,11 +125,15 @@ async function callModel(
       // speed and leave plenty of room for the JSON itself.
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       maxOutputTokens: 4096,
+      // Our own signal enforces the per-attempt and overall cutoffs.
       abortSignal,
+      // httpOptions.timeout is also sent to Google as the request deadline,
+      // which must be at least 10 s ("Minimum allowed deadline is 10s"), so
+      // it stays at the overall budget rather than the per-attempt one.
       // The SDK retries 5 times with backoff by default, including on 429.
       // The user is waiting, so fail fast: analyzeFood tries the fallback
       // model, and after that the UI offers the manual form.
-      httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 1 } },
+      httpOptions: { timeout: ANALYZE_TIMEOUT_MS, retryOptions: { attempts: 1 } },
     },
   });
 
