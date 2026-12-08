@@ -10,9 +10,10 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:db": "vitest run --config vitest.db.config.mts",
+    "test:db": "vitest run --config vitest.live.config.mts tests/db",
     "db:push": "supabase db push --remote",
-    "db:types": "supabase gen types typescript --remote --schema public > lib/supabase/database.types.ts"
+    "db:types": "supabase gen types typescript --remote --schema public > lib/supabase/database.types.ts",
+    "test:ai": "vitest run --config vitest.live.config.mts tests/live"
   },
   "dependencies": {
     "@google/genai": "3.7.0",
