@@ -5,6 +5,17 @@
 export const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type MealType = (typeof MEAL_TYPES)[number];
 
+export const MEAL_LABELS: Record<MealType, string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  dinner: "Dinner",
+  snack: "Snack",
+};
+
+export function isMealType(value: unknown): value is MealType {
+  return typeof value === "string" && (MEAL_TYPES as readonly string[]).includes(value);
+}
+
 export const FALLBACK_TIMEZONE = "America/New_York";
 
 function parts(timeZone: string, now: Date) {

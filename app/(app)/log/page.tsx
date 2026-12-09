@@ -2,35 +2,46 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { BackLink, BackToDiary } from "@/components/log/back-to-diary";
+import type { FavoriteSummary } from "@/components/log/favorites-list";
 import { LogScreen } from "@/components/log/log-screen";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { defaultMealType, FALLBACK_TIMEZONE, localHourIn } from "@/lib/meals/time";
-import { createClient } from "@/lib/supabase/server";
+import { dayLabel, isDiaryDate } from "@/lib/meals/dates";
+import { MAX_FAVORITES, readSnapshot } from "@/lib/meals/favorites";
+import { defaultMealType, isMealType, localHourIn } from "@/lib/meals/time";
+import { sumItems } from "@/lib/nutrition/totals";
+import { getSession, userToday, type Session } from "@/lib/supabase/session";
 
 export const metadata: Metadata = { title: "Log a meal" };
 
-export default function LogPage() {
+type SearchParams = Promise<{ date?: string | string[]; meal?: string | string[] }>;
+
+export default function LogPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
-      <h1 className="text-xl font-semibold tracking-tight">Log a meal</h1>
+      <header className="flex items-center gap-1">
+        {/* Reading ?date= makes it dynamic, so it streams in after the static shell. */}
+        <Suspense fallback={<BackLink href="/diary" />}>
+          <BackToDiary />
+        </Suspense>
+        <h1 className="text-xl font-semibold tracking-tight">Log a meal</h1>
+      </header>
       {/* The session is read per request, so it streams in behind a skeleton. */}
       <Suspense fallback={<LogSkeleton />}>
-        <LogLoader />
+        <LogLoader searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function LogLoader() {
+async function LogLoader({ searchParams }: { searchParams: SearchParams }) {
   // Per-request render: Cache Components flags any clock read (Supabase checks
   // token expiry, we pick the meal type) unless the request is dynamic first.
   await connection();
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
+  const session = await getSession();
 
-  if (!userId) {
+  if (!session) {
     // Sign-in and the guest demo arrive with the accounts phase.
     return (
       <div className="flex flex-col items-start gap-3 rounded-lg border p-4">
@@ -42,14 +53,42 @@ async function LogLoader() {
     );
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("timezone")
-    .eq("id", userId)
-    .maybeSingle();
-  const hour = localHourIn(profile?.timezone ?? FALLBACK_TIMEZONE);
+  const [{ timezone, today }, favorites, params] = await Promise.all([
+    userToday(session),
+    loadFavorites(session),
+    searchParams,
+  ]);
 
-  return <LogScreen defaultMealType={defaultMealType(hour)} />;
+  // ?date= logs to a past diary day (from the diary's Add links); anything
+  // else, including today's date, logs to today.
+  const date = typeof params.date === "string" ? params.date : null;
+  const logDate = date && date !== today && isDiaryDate(date, today) ? { iso: date, label: dayLabel(date, today) } : null;
+  const meal = typeof params.meal === "string" && isMealType(params.meal) ? params.meal : null;
+
+  return (
+    <LogScreen
+      defaultMealType={meal ?? defaultMealType(localHourIn(timezone))}
+      favorites={favorites}
+      logDate={logDate}
+    />
+  );
+}
+
+/** Most-used favorites first. Malformed snapshots are skipped. */
+async function loadFavorites({ supabase }: Session): Promise<FavoriteSummary[]> {
+  const { data, error } = await supabase
+    .from("favorites")
+    .select("id, name, items")
+    .order("use_count", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(MAX_FAVORITES);
+  if (error) console.error("[log] couldn't load favorites", error.message);
+
+  return (data ?? []).flatMap((fav) => {
+    const items = readSnapshot(fav.items);
+    if (!items) return [];
+    return [{ id: fav.id, name: fav.name, kcal: sumItems(items).kcal, items: items.map((i) => i.name).join(", ") }];
+  });
 }
 
 function LogSkeleton() {

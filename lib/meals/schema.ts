@@ -29,6 +29,8 @@ export const saveMealSchema = z.object({
   meal_type: z.enum(MEAL_TYPES),
   source: z.enum(SAVE_SOURCES),
   items: z.array(savedItemSchema).min(1).max(MAX_ITEMS),
+  /** A past diary day to log to (YYYY-MM-DD); today when absent. The server checks the range. */
+  local_date: z.string().optional(),
   /** Gemini's original answer, kept for debugging estimates. Absent for manual meals. */
   ai_raw: z
     .unknown()
@@ -38,3 +40,9 @@ export const saveMealSchema = z.object({
 
 export type SaveMealInput = z.input<typeof saveMealSchema>;
 export type SaveMealPayload = z.output<typeof saveMealSchema>;
+
+/** What the meal edit view sends: the meal type and the full new item list. */
+export const updateMealSchema = z.object({
+  meal_type: z.enum(MEAL_TYPES),
+  items: z.array(savedItemSchema).min(1).max(MAX_ITEMS),
+});

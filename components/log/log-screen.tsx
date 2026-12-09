@@ -8,15 +8,25 @@ import {
   PencilLine,
   RotateCcw,
   Sparkles,
+  Star,
   TriangleAlert,
   Type,
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveMeal, type SaveMealResult } from "@/app/(app)/log/actions";
+import {
+  deleteFavorite,
+  logFavorite,
+  saveMeal,
+  type SaveMealResult,
+} from "@/app/(app)/log/actions";
+import { FavoritesList, type FavoriteSummary } from "@/components/log/favorites-list";
 import { ItemEditor } from "@/components/log/item-editor";
+import { MealPhoto, MealTypePicker } from "@/components/log/meal-bits";
+import { SaveAsFavorite } from "@/components/log/save-favorite";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +35,6 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { AnalyzeResponse } from "@/lib/ai/api";
 import { MAX_TEXT_CHARS } from "@/lib/ai/input";
 import { compressPhoto, PhotoReadError } from "@/lib/image/compress";
@@ -36,25 +45,35 @@ import {
   type DraftErrors,
   type DraftItem,
 } from "@/lib/meals/draft";
-import { MEAL_TYPES, type MealType } from "@/lib/meals/time";
+import { defaultFavoriteName } from "@/lib/meals/favorites";
+import { MEAL_LABELS, type MealType } from "@/lib/meals/time";
 
 // The log flow: capture (photo or text) -> analyzing -> review card -> save.
-// Any AI failure lands on the manual form with the error shown above it, so
-// the user can always finish logging the meal.
+// Any AI failure lands on the manual form with the error shown above it, and
+// favorites listed below it, so the user can always finish logging the meal.
 
-type Mode = "photo" | "text";
+type Mode = "photo" | "text" | "favorites";
+type AiMode = "photo" | "text";
 type Stage =
   | { kind: "capture" }
   | { kind: "analyzing"; label: string }
-  | { kind: "review"; source: Mode; aiRaw: unknown; dropped: number; remaining: number }
+  | { kind: "review"; source: AiMode; aiRaw: unknown; dropped: number; remaining: number }
   | { kind: "manual"; error: string | null }
-  | { kind: "saved"; kcal: number; mealType: MealType };
+  | {
+      kind: "saved";
+      kcal: number;
+      mealType: MealType;
+      mealId: string;
+      localDate: string;
+      /** Suggested favorite name; null when the meal came from a favorite. */
+      favoriteName: string | null;
+    };
 
-const MEAL_LABELS: Record<MealType, string> = {
-  breakfast: "Breakfast",
-  lunch: "Lunch",
-  dinner: "Dinner",
-  snack: "Snack",
+type Props = {
+  defaultMealType: MealType;
+  favorites: FavoriteSummary[];
+  /** A past diary day to log to; null for today. */
+  logDate: { iso: string; label: string } | null;
 };
 
 /** Browser-side limit on waiting for /api/analyze (the server stops Gemini at 15 s). */
@@ -62,7 +81,8 @@ const CLIENT_TIMEOUT_MS = 25_000;
 
 const newKey = () => crypto.randomUUID();
 
-export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
+export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>("photo");
   const [stage, setStage] = useState<Stage>({ kind: "capture" });
   const [text, setText] = useState("");
@@ -72,6 +92,7 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [mealType, setMealType] = useState<MealType>(defaultMealType);
   const [saving, startSaving] = useTransition();
+  const [busyFavorite, setBusyFavorite] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
 
@@ -102,7 +123,7 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
     setStage({ kind: "capture" });
   }
 
-  async function analyze(body: FormData, source: Mode) {
+  async function analyze(body: FormData, source: AiMode) {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -205,11 +226,13 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
         source: fromReview ? stage.source : "manual",
         items: check.items,
         ai_raw: fromReview ? stage.aiRaw : undefined,
+        local_date: logDate?.iso,
       }),
     );
     if (photo) form.set("photo", photo.blob, "meal.jpg");
     const kcal = Math.round(check.items.reduce((sum, item) => sum + item.kcal, 0));
     const savedType = mealType;
+    const favoriteName = defaultFavoriteName(check.items);
 
     startSaving(async () => {
       let result: SaveMealResult;
@@ -226,7 +249,58 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
       replacePhoto(null);
       setText("");
       setDrafts([]);
-      setStage({ kind: "saved", kcal, mealType: savedType });
+      setStage({
+        kind: "saved",
+        kcal,
+        mealType: savedType,
+        mealId: result.mealId,
+        localDate: result.localDate,
+        favoriteName,
+      });
+    });
+  }
+
+  function logFromFavorite(id: string) {
+    const fav = favorites.find((f) => f.id === id);
+    if (!fav) return;
+    const savedType = mealType;
+    setBusyFavorite(id);
+    startSaving(async () => {
+      let result: SaveMealResult;
+      try {
+        result = await logFavorite({ favoriteId: id, mealType: savedType, localDate: logDate?.iso });
+      } catch {
+        result = { ok: false, message: "We couldn't reach the server. Check your connection and try again." };
+      }
+      setBusyFavorite(null);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success(`Logged ${fav.name}`);
+      pending.current?.abort();
+      replacePhoto(null);
+      setText("");
+      setDrafts([]);
+      clearForm();
+      setStage({
+        kind: "saved",
+        kcal: fav.kcal,
+        mealType: savedType,
+        mealId: result.mealId,
+        localDate: result.localDate,
+        favoriteName: null,
+      });
+    });
+  }
+
+  function removeFavorite(id: string) {
+    setBusyFavorite(id);
+    startSaving(async () => {
+      const result = await deleteFavorite(id).catch(() => ({ ok: false as const, message: "We couldn't reach the server." }));
+      setBusyFavorite(null);
+      if (!result.ok) toast.error(result.message);
+      else router.refresh();
     });
   }
 
@@ -235,13 +309,31 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
   if (stage.kind === "saved") {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
+        <CardContent className="flex flex-col items-center gap-4 py-6 text-center">
           <CircleCheck className="size-10 text-emerald-600 dark:text-emerald-400" aria-hidden />
           <div>
-            <p className="text-lg font-semibold">Saved to {MEAL_LABELS[stage.mealType].toLowerCase()}</p>
+            <p className="text-lg font-semibold">
+              Saved to {MEAL_LABELS[stage.mealType].toLowerCase()}
+              {logDate && <span className="font-normal text-muted-foreground"> · {logDate.label}</span>}
+            </p>
             <p className="text-sm text-muted-foreground tabular-nums">{stage.kcal} kcal</p>
           </div>
-          <Button onClick={startOver}>Log another meal</Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button asChild>
+              <Link href={logDate ? `/diary/${stage.localDate}` : "/diary"}>View diary</Link>
+            </Button>
+            <Button variant="outline" onClick={startOver}>
+              Log another meal
+            </Button>
+          </div>
+          {stage.favoriteName !== null && (
+            <SaveAsFavorite
+              key={stage.mealId}
+              mealId={stage.mealId}
+              defaultName={stage.favoriteName}
+              onSaved={() => router.refresh()}
+            />
+          )}
         </CardContent>
       </Card>
     );
@@ -343,6 +435,7 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
         onValueChange={(value) => {
           if (value === "manual") openManual(null);
           else {
+            pending.current?.abort();
             setMode(value as Mode);
             clearForm();
             setStage({ kind: "capture" });
@@ -362,8 +455,21 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
             <PencilLine aria-hidden />
             Manual
           </TabsTrigger>
+          <TabsTrigger value="favorites">
+            <Star aria-hidden />
+            Favorites
+          </TabsTrigger>
         </TabsList>
       </Tabs>
+
+      {logDate && (
+        <p className="rounded-lg bg-muted px-3 py-2 text-sm">
+          Logging to <span className="font-medium">{logDate.label}</span>.{" "}
+          <Link href="/log" className="underline underline-offset-2">
+            Log to today instead
+          </Link>
+        </p>
+      )}
 
       {stage.kind === "manual" ? (
         <Card>
@@ -402,6 +508,23 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
                 Try the AI again
               </Button>
             )}
+          </CardContent>
+        </Card>
+      ) : mode === "favorites" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Favorites</CardTitle>
+            <CardDescription>Log a saved meal again in one tap. No AI needed.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <MealTypePicker value={mealType} onChange={setMealType} disabled={saving} />
+            <FavoritesList
+              favorites={favorites}
+              onLog={logFromFavorite}
+              onDelete={removeFavorite}
+              busyId={busyFavorite}
+              disabled={saving}
+            />
           </CardContent>
         </Card>
       ) : mode === "photo" ? (
@@ -472,63 +595,21 @@ export function LogScreen({ defaultMealType }: { defaultMealType: MealType }) {
         </Card>
       )}
 
-      {stage.kind === "capture" && (
+      {stage.kind === "manual" && favorites.length > 0 && (
+        <section aria-labelledby="manual-favorites" className="flex flex-col gap-2">
+          <h2 id="manual-favorites" className="text-sm font-medium">
+            Or log a favorite as {MEAL_LABELS[mealType].toLowerCase()}
+          </h2>
+          <FavoritesList favorites={favorites} onLog={logFromFavorite} busyId={busyFavorite} disabled={saving} />
+        </section>
+      )}
+
+      {stage.kind === "capture" && mode !== "favorites" && (
         <p className="text-xs text-muted-foreground">
           Photos and descriptions go to Google Gemini for the estimate. On the free tier Google may use them to
           improve its products. <Link href="/privacy" className="underline underline-offset-2">Privacy note</Link>
         </p>
       )}
     </div>
-  );
-}
-
-function MealTypePicker({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: MealType;
-  onChange: (value: MealType) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span id="meal-type-label" className="text-xs font-medium text-muted-foreground">
-        Meal
-      </span>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        value={value}
-        onValueChange={(next) => next && onChange(next as MealType)}
-        disabled={disabled}
-        aria-labelledby="meal-type-label"
-        className="w-full"
-        spacing={0}
-      >
-        {MEAL_TYPES.map((type) => (
-          <ToggleGroupItem
-            key={type}
-            value={type}
-            // Single-select items are radios (data-state), not aria-pressed buttons.
-            className="flex-1 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-          >
-            {MEAL_LABELS[type]}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </div>
-  );
-}
-
-function MealPhoto({ url, dimmed }: { url: string; dimmed?: boolean }) {
-  return (
-    // A local blob: URL, which next/image can't optimize.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={url}
-      alt="Your meal"
-      className={`max-h-64 w-full rounded-lg object-cover transition-opacity ${dimmed ? "opacity-60" : ""}`}
-    />
   );
 }

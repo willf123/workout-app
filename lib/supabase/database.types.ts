@@ -536,6 +536,18 @@ export type Database = {
           user_count: number
         }[]
       }
+      log_favorite: {
+        Args: {
+          p_favorite_id: string
+          p_local_date: string
+          p_meal_type: string
+        }
+        Returns: string
+      }
+      update_meal: {
+        Args: { p_items: Json; p_meal_id: string; p_meal_type: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never
