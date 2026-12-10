@@ -18,6 +18,17 @@ export function isMealType(value: unknown): value is MealType {
 
 export const FALLBACK_TIMEZONE = "America/New_York";
 
+/** True for an IANA zone name this runtime knows, e.g. "Europe/London". */
+export function isValidTimeZone(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function parts(timeZone: string, now: Date) {
   const format = (tz: string) =>
     new Intl.DateTimeFormat("en-CA", {

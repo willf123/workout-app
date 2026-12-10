@@ -16,6 +16,14 @@ export async function getSession(): Promise<Session | null> {
   return userId ? { supabase, userId } : null;
 }
 
+/** Who is visiting: null when signed out; isGuest for the demo's anonymous users. */
+export async function getViewer(): Promise<{ userId: string; isGuest: boolean } | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims as { sub?: string; is_anonymous?: boolean } | undefined;
+  return claims?.sub ? { userId: claims.sub, isGuest: claims.is_anonymous === true } : null;
+}
+
 /** The user's timezone and today's date in it. */
 export async function userToday({ supabase, userId }: Session): Promise<{ timezone: string; today: string }> {
   const { data } = await supabase.from("profiles").select("timezone").eq("id", userId).maybeSingle();

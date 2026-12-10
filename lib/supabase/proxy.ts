@@ -9,15 +9,15 @@ type PendingCookie = { name: string; value: string; options: CookieOptions };
  * Refreshes the Supabase session on every matched request and writes any
  * renewed auth cookies to both the request and the response.
  *
- * Returns the response plus the verified JWT claims (null when signed out),
- * so the caller can add redirects (onboarding redirect lands in Phase 5).
+ * Returns the response, the verified JWT claims (null when signed out) and
+ * the client, so the caller can look up the profile for its redirects.
  */
 export async function updateSession(request: NextRequest) {
   // Without config there is no session to refresh. Let public pages render
   // instead of failing every request; pages that need Supabase will throw
   // a readable error from supabaseEnv().
   if (!hasSupabaseEnv()) {
-    return { response: NextResponse.next({ request }), claims: null };
+    return { response: NextResponse.next({ request }), claims: null, supabase: null };
   }
 
   const { url, publishableKey } = supabaseEnv();
@@ -57,5 +57,12 @@ export async function updateSession(request: NextRequest) {
   // verifies the JWT and triggers the refresh that keeps users signed in.
   const { data } = await supabase.auth.getClaims();
 
-  return { response, claims: data?.claims ?? null };
+  // `response` is reassigned inside setAll, so hand back a getter, not a copy.
+  return {
+    get response() {
+      return response;
+    },
+    claims: data?.claims ?? null,
+    supabase,
+  };
 }

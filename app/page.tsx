@@ -1,69 +1,125 @@
-import Image from "next/image";
+import { Camera, ChartColumnBig, Dumbbell, MessageCircle, NotebookPen } from "lucide-react";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { DemoButton } from "@/components/landing/demo-button";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getViewer } from "@/lib/supabase/session";
+
+const FEATURES = [
+  {
+    icon: Camera,
+    title: "Snap, describe or type a meal",
+    body: "Gemini lists each food with calories and macros on a card you can edit before saving.",
+  },
+  {
+    icon: NotebookPen,
+    title: "A diary that keeps you honest",
+    body: "Daily totals against your targets, photo thumbnails, past days and one-tap favorites.",
+  },
+  {
+    icon: Dumbbell,
+    title: "Workouts",
+    body: "Live sessions with sets, tonnage and calories burned. In progress.",
+  },
+  {
+    icon: MessageCircle,
+    title: "An AI coach",
+    body: "Ask what to eat next; it sees today's numbers. In progress.",
+  },
+] as const;
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-10 px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <section className="flex flex-col gap-5">
+        <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+          <ChartColumnBig className="size-6" aria-hidden />
+        </span>
+        <div className="flex flex-col gap-3">
+          <h1 className="text-4xl leading-[1.1] font-semibold tracking-tight text-balance">
+            Snap your meal. See your macros.
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="text-base text-muted-foreground text-pretty">
+            Workout App turns a food photo into calories and macros in a few seconds, tracks your day against your
+            targets, and keeps your training and coaching in one place.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
+        <Suspense fallback={<Skeleton className="h-28" />}>
+          <Actions />
+        </Suspense>
+      </section>
+
+      <section aria-labelledby="features" className="flex flex-col gap-4">
+        <h2 id="features" className="sr-only">
+          Features
+        </h2>
+        <ul className="flex flex-col gap-4">
+          {FEATURES.map(({ icon: Icon, title, body }) => (
+            <li key={title} className="flex gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                <Icon className="size-4.5" aria-hidden />
+              </span>
+              <div>
+                <p className="text-sm font-medium">{title}</p>
+                <p className="text-sm text-muted-foreground">{body}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <footer className="mt-auto flex flex-col gap-2 border-t pt-5 text-xs text-muted-foreground">
+        <p>
+          Food photos and descriptions are analyzed by Google Gemini on its free tier, and Google may use them to
+          improve its products. Estimates can be off by 20–40%.{" "}
+          <Link href="/privacy" className="underline underline-offset-2">
+            Privacy note
+          </Link>
+        </p>
+        <p>
+          Built by William Fiore ·{" "}
+          <a href="https://github.com/willf123/workout-app" className="underline underline-offset-2">
+            Source on GitHub
           </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        </p>
+      </footer>
+    </main>
+  );
+}
+
+async function Actions() {
+  await connection();
+  const viewer = await getViewer();
+
+  if (viewer) {
+    return (
+      <div className="flex flex-col gap-2">
+        <Button asChild size="lg" className="h-12 text-base">
+          <Link href="/diary">Open your diary</Link>
+        </Button>
+        {viewer.isGuest && (
+          <Button asChild variant="outline" size="lg" className="h-11">
+            <Link href="/signup">Save the demo as an account</Link>
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <DemoButton />
+      <p className="-mt-1 text-xs text-muted-foreground">No sign-up: a sample week is ready to explore.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button asChild variant="outline" size="lg" className="h-11">
+          <Link href="/signup">Create account</Link>
+        </Button>
+        <Button asChild variant="ghost" size="lg" className="h-11">
+          <Link href="/login">Log in</Link>
+        </Button>
+      </div>
     </div>
   );
 }

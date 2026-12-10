@@ -63,6 +63,10 @@ export default function PrivacyPage() {
 
       <Section title="Deleting your data">
         <p>
+          Demo (guest) accounts that aren&apos;t turned into a real account are deleted automatically after 7 days,
+          together with any photos.
+        </p>
+        <p>
           To have your account and everything in it deleted, contact William Fiore through{" "}
           <a
             href="https://github.com/willf123"
