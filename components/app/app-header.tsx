@@ -2,6 +2,7 @@ import { LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { signOut } from "@/app/(auth)/actions";
+import { InstallHeaderButton } from "@/components/app/install";
 import { Button } from "@/components/ui/button";
 import { getViewer } from "@/lib/supabase/session";
 
@@ -24,6 +25,7 @@ export async function AppHeader() {
                 <Link href="/signup">Create account</Link>
               </Button>
             )}
+            <InstallHeaderButton />
             <Button asChild variant="ghost" size="icon-sm">
               <Link href="/settings" aria-label="Settings" title="Settings">
                 <Settings />

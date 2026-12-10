@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { InstallCard } from "@/components/app/install";
 import { SettingsForm } from "@/components/settings/settings-form";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sameTargets } from "@/lib/nutrition/tdee";
 import { calculatedFor, loadProfile } from "@/lib/profile/server";
@@ -14,6 +16,14 @@ export default function SettingsPage() {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+      <Card>
+        <CardHeader>
+          <CardTitle>Install the app</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <InstallCard />
+        </CardContent>
+      </Card>
       <Suspense fallback={<Skeleton className="h-[60vh] w-full" />}>
         <Settings />
       </Suspense>
