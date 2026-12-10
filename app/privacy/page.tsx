@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "What Workout App stores, where it goes and who can see it.",
 };
 
-const UPDATED = "December 8, 2026";
+const UPDATED = "December 10, 2026";
 
 export default function PrivacyPage() {
   return (
@@ -40,6 +40,11 @@ export default function PrivacyPage() {
           </a>
           . Don&apos;t send photos or text that include personal or sensitive details. You can always log a meal
           by hand instead, which sends nothing to Google.
+        </p>
+        <p>
+          Voice input uses your browser&apos;s own speech recognition. The app receives only the text; in Chrome the
+          audio is processed by Google&apos;s speech service under Google&apos;s terms, and other browsers may use
+          their own service. The text then goes to Gemini like a typed description.
         </p>
       </Section>
 

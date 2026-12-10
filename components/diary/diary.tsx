@@ -1,4 +1,4 @@
-import { Camera, ChevronRight, PencilLine, Plus, Sparkles, Star, Type } from "lucide-react";
+import { Camera, ChevronRight, Mic, PencilLine, Plus, Star, Type } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { DateNav } from "@/components/diary/date-nav";
@@ -16,7 +16,7 @@ import { getSession, userToday } from "@/lib/supabase/session";
 /** How long a photo thumbnail link stays valid. The page is rendered per visit. */
 const SIGNED_URL_SECONDS = 60 * 60;
 
-const SOURCE_ICONS = { photo: Camera, voice: Sparkles, text: Type, manual: PencilLine, favorite: Star } as const;
+const SOURCE_ICONS = { photo: Camera, voice: Mic, text: Type, manual: PencilLine, favorite: Star } as const;
 
 type MealRow = {
   id: string;

@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { signOut } from "@/app/(auth)/actions";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { getViewer } from "@/lib/supabase/session";
 
 // Top bar of the signed-in app. Guests get a "Create account" button and a
-// note that the week they see is sample data. Settings joins it later.
+// note that the week they see is sample data.
 export async function AppHeader() {
   await connection();
   const viewer = await getViewer();
@@ -24,6 +24,11 @@ export async function AppHeader() {
                 <Link href="/signup">Create account</Link>
               </Button>
             )}
+            <Button asChild variant="ghost" size="icon-sm">
+              <Link href="/settings" aria-label="Settings" title="Settings">
+                <Settings />
+              </Link>
+            </Button>
             <form action={signOut}>
               <Button
                 type="submit"

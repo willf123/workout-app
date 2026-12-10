@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedDemo } from "@/lib/demo/seed";
+import { DEMO_PROFILE } from "@/supabase/seed/demo-week";
 import { admin, deleteGuest, newGuest, type Guest } from "./helpers";
 
 // The guest demo end to end against the live project: seeding, converting to
@@ -42,7 +43,7 @@ describe("demo seed", () => {
       .single();
     expect(profile).toMatchObject({
       is_guest: true,
-      target_kcal: 1700,
+      target_kcal: DEMO_PROFILE.target_kcal,
       units_pref: "imperial",
       timezone: "America/New_York",
       formula_sex: "female",

@@ -1,4 +1,5 @@
 import { addDays } from "@/lib/meals/dates";
+import { calculateTargets } from "@/lib/nutrition/tdee";
 import type { MealType } from "@/lib/meals/time";
 
 // The guest demo's sample data: a complete profile (so onboarding is skipped)
@@ -21,25 +22,39 @@ type Source = "text" | "manual";
 export type DemoMeal = { local_date: string; meal_type: MealType; source: Source; items: Item[] };
 export type DemoWeight = { local_date: string; weight_kg: number };
 
+/** Weigh-ins drift down about 0.1 kg a day, with a little day-to-day noise. */
+const WEIGHT_START_KG = 68.9;
+const WEIGHT_NOISE = [0, 0.2, -0.1, 0.1, -0.2, 0.1, 0];
+const demoWeight = (i: number) => Math.round((WEIGHT_START_KG - i * 0.1 + WEIGHT_NOISE[i]) * 10) / 10;
+
+export const DEMO_AGE = 32;
+
 /**
- * A 32-year-old woman, 168 cm, moderately active, losing weight. Targets are
- * Mifflin-St Jeor (about 2,180 kcal maintenance) minus about 500, split
- * 120 g protein, 60 g fat (about 30%) and 170 g carbs.
+ * A 32-year-old woman, 168 cm, moderately active, losing weight. Targets come
+ * from the same calculator as onboarding, at today's sample weight, so saving
+ * Settings without changes leaves them where they are.
  */
+const DEMO_TARGETS = calculateTargets({
+  formula: "female",
+  age: DEMO_AGE,
+  heightCm: 168,
+  weightKg: demoWeight(DEMO_DAYS - 1),
+  activity: "moderate",
+  goal: "lose",
+});
+
 export const DEMO_PROFILE = {
   gender: "female",
   formula_sex: "female",
   height_cm: 168,
   activity_level: "moderate",
   goal: "lose",
-  target_kcal: 1700,
-  target_protein_g: 120,
-  target_carbs_g: 170,
-  target_fat_g: 60,
+  target_kcal: DEMO_TARGETS.kcal,
+  target_protein_g: DEMO_TARGETS.protein_g,
+  target_carbs_g: DEMO_TARGETS.carbs_g,
+  target_fat_g: DEMO_TARGETS.fat_g,
   targets_overridden: false,
 } as const;
-
-export const DEMO_AGE = 32;
 
 const ai = (name: string, qty: string, kcal: number, p: number, c: number, f: number, conf = 0.8): Item => ({
   name,
@@ -66,11 +81,11 @@ const MENU: Record<MealType, Item[][]> = {
   dinner: [
     [ai("Baked salmon", "150 g", 310, 34, 0, 19), ai("Brown rice", "3/4 cup", 165, 3.8, 34, 1.3), ai("Roasted broccoli", "1 cup", 55, 3.7, 11, 0.6)],
     [ai("Chicken stir-fry", "1.5 cups", 420, 35, 22, 20, 0.65), ai("Jasmine rice", "3/4 cup", 155, 3, 34, 0.3)],
-    [ai("Spaghetti with turkey meatballs", "1.5 cups", 560, 34, 62, 18, 0.6), ai("Side salad", "1 cup", 70, 1.5, 6, 4.5, 0.55)],
+    [ai("Spaghetti with turkey meatballs", "1.5 cups", 560, 34, 62, 18, 0.6), ai("Side salad, light dressing", "1 cup", 50, 1.5, 6, 2.5, 0.55)],
   ],
   snack: [
     [ai("Almonds", "1/2 oz", 82, 3, 3, 7)],
-    [ai("Protein bar", "1 bar", 190, 20, 22, 5)],
+    [ai("Protein bar", "1 bar", 180, 20, 22, 4)],
     [ai("Cottage cheese", "1/2 cup", 90, 12, 5, 2.5), ai("Strawberries", "1 cup", 50, 1, 12, 0.5)],
   ],
 };
@@ -81,10 +96,6 @@ const MENU: Record<MealType, Item[][]> = {
  * hasn't happened yet.
  */
 const TODAY_AFTER_HOUR: Record<MealType, number> = { breakfast: 6, lunch: 12, snack: 15.5, dinner: 19 };
-
-/** Weigh-ins drift down about 0.1 kg a day, with a little day-to-day noise. */
-const WEIGHT_START_KG = 68.9;
-const WEIGHT_NOISE = [0, 0.2, -0.1, 0.1, -0.2, 0.1, 0];
 
 export function demoWeek(today: string, hour: number): { meals: DemoMeal[]; weights: DemoWeight[] } {
   const meals: DemoMeal[] = [];
@@ -113,7 +124,7 @@ export function demoWeek(today: string, hour: number): { meals: DemoMeal[]; weig
 
     // No weigh-in on day 2 or 5: people skip days.
     if (i !== 2 && i !== 5) {
-      weights.push({ local_date: date, weight_kg: Math.round((WEIGHT_START_KG - i * 0.1 + WEIGHT_NOISE[i]) * 10) / 10 });
+      weights.push({ local_date: date, weight_kg: demoWeight(i) });
     }
   }
   return { meals, weights };

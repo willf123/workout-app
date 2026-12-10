@@ -26,6 +26,7 @@ import {
 import { FavoritesList, type FavoriteSummary } from "@/components/log/favorites-list";
 import { ItemEditor } from "@/components/log/item-editor";
 import { MealPhoto, MealTypePicker } from "@/components/log/meal-bits";
+import { MicButton } from "@/components/log/mic-button";
 import { SaveAsFavorite } from "@/components/log/save-favorite";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +54,7 @@ import { MEAL_LABELS, type MealType } from "@/lib/meals/time";
 // favorites listed below it, so the user can always finish logging the meal.
 
 type Mode = "photo" | "text" | "favorites";
-type AiMode = "photo" | "text";
+type AiMode = "photo" | "text" | "voice";
 type Stage =
   | { kind: "capture" }
   | { kind: "analyzing"; label: string }
@@ -86,6 +87,10 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
   const [mode, setMode] = useState<Mode>("photo");
   const [stage, setStage] = useState<Stage>({ kind: "capture" });
   const [text, setText] = useState("");
+  /** True once any of the description was dictated, so the meal saves as "voice". */
+  const [dictated, setDictated] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const voiceBase = useRef("");
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [drafts, setDrafts] = useState<DraftItem[]>([]);
   const [errors, setErrors] = useState<Record<string, DraftErrors>>({});
@@ -117,6 +122,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
     pending.current = null;
     replacePhoto(null);
     setText("");
+    setDictated(false);
     setDrafts([]);
     clearForm();
     setMealType(defaultMealType);
@@ -199,7 +205,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
   async function analyzeText() {
     const body = new FormData();
     body.set("text", text.trim());
-    await analyze(body, "text");
+    await analyze(body, dictated ? "voice" : "text");
   }
 
   function cancelAnalyze() {
@@ -248,6 +254,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
       toast.success(`Saved to ${MEAL_LABELS[savedType].toLowerCase()}`);
       replacePhoto(null);
       setText("");
+      setDictated(false);
       setDrafts([]);
       setStage({
         kind: "saved",
@@ -281,6 +288,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
       pending.current?.abort();
       replacePhoto(null);
       setText("");
+      setDictated(false);
       setDrafts([]);
       clearForm();
       setStage({
@@ -580,16 +588,37 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
               maxLength={MAX_TEXT_CHARS}
               rows={4}
               placeholder="e.g. 2 scrambled eggs, a slice of sourdough toast with butter and a flat white"
-              onChange={(ev) => setText(ev.target.value)}
+              onChange={(ev) => {
+                setText(ev.target.value);
+                if (ev.target.value === "") setDictated(false);
+              }}
             />
+            {voiceError && (
+              <p role="alert" className="text-sm text-destructive">
+                {voiceError}
+              </p>
+            )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground tabular-nums">
                 {text.length}/{MAX_TEXT_CHARS}
               </span>
-              <Button onClick={() => void analyzeText()} disabled={text.trim() === ""}>
-                <Sparkles data-icon="inline-start" />
-                Estimate
-              </Button>
+              <div className="flex gap-2">
+                <MicButton
+                  onStart={() => {
+                    voiceBase.current = text.trim();
+                  }}
+                  onText={(spoken) => {
+                    const joined = voiceBase.current ? `${voiceBase.current} ${spoken}` : spoken;
+                    setText(joined.slice(0, MAX_TEXT_CHARS));
+                    if (spoken) setDictated(true);
+                  }}
+                  onError={setVoiceError}
+                />
+                <Button onClick={() => void analyzeText()} disabled={text.trim() === ""}>
+                  <Sparkles data-icon="inline-start" />
+                  Estimate
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -606,7 +635,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
 
       {stage.kind === "capture" && mode !== "favorites" && (
         <p className="text-xs text-muted-foreground">
-          Photos and descriptions go to Google Gemini for the estimate. On the free tier Google may use them to
+          Photos and descriptions (typed or spoken) go to Google Gemini for the estimate. On the free tier Google may use them to
           improve its products. <Link href="/privacy" className="underline underline-offset-2">Privacy note</Link>
         </p>
       )}
