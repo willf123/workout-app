@@ -1,4 +1,4 @@
-import { LogOut, Settings } from "lucide-react";
+import { Dumbbell, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { signOut } from "@/app/(auth)/actions";
@@ -26,6 +26,12 @@ export async function AppHeader() {
               </Button>
             )}
             <InstallHeaderButton />
+            {/* Until the bottom navigation arrives with the coach. */}
+            <Button asChild variant="ghost" size="icon-sm">
+              <Link href="/workout" aria-label="Workout" title="Workout">
+                <Dumbbell />
+              </Link>
+            </Button>
             <Button asChild variant="ghost" size="icon-sm">
               <Link href="/settings" aria-label="Settings" title="Settings">
                 <Settings />

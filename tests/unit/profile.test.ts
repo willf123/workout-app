@@ -201,5 +201,6 @@ describe("settings route", () => {
     expect(redirectFor("/settings", "", { signedIn: false })).toBe("/login?next=%2Fsettings");
     expect(redirectFor("/settings", "", { signedIn: true, isAnonymous: false, onboarded: false })).toBe("/onboarding");
     expect(redirectFor("/settings", "", { signedIn: true, isAnonymous: true, onboarded: true })).toBeNull();
+    expect(redirectFor("/workout", "", { signedIn: false })).toBe("/login?next=%2Fworkout");
   });
 });

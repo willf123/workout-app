@@ -1,7 +1,7 @@
 // Where proxy.ts sends a request. Pure, so it's unit-tested.
 
 /** Pages that need a signed-in user with a finished profile. */
-const APP_PREFIXES = ["/diary", "/log", "/meal", "/settings"];
+const APP_PREFIXES = ["/diary", "/log", "/meal", "/settings", "/workout"];
 /** Pages for signed-out users; a fully signed-in user goes to the diary instead. */
 const SIGNED_OUT_ONLY = ["/login", "/signup"];
 
