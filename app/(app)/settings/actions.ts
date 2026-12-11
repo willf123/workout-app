@@ -3,6 +3,7 @@
 import { birthYearFor, calculateTargets, resolveTargets, type DailyTargets } from "@/lib/nutrition/tdee";
 import { formulaFor, settingsSchema } from "@/lib/profile/schema";
 import { calculatedFor, loadProfile, saveWeighIn, targetColumns } from "@/lib/profile/server";
+import { isEatbackPct } from "@/lib/nutrition/totals";
 import { getSession, SESSION_EXPIRED, userToday } from "@/lib/supabase/session";
 
 export type SettingsResult =
@@ -87,4 +88,17 @@ export async function applyCalculatedTargets(): Promise<SettingsResult> {
     .eq("id", session.userId);
   if (error) return { ok: false, error: SAVE_FAILED };
   return { ok: true, targets: calculated, targetsOverridden: false, suggested: null };
+}
+
+/** Saves how much of the day's exercise counts toward the calorie budget. */
+export async function saveEatback(pct: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isEatbackPct(pct)) return { ok: false, error: "Choose 0, 50 or 100%." };
+  const session = await getSession();
+  if (!session) return { ok: false, error: SESSION_EXPIRED };
+  const { error } = await session.supabase
+    .from("profiles")
+    .update({ exercise_eatback_pct: pct })
+    .eq("id", session.userId);
+  if (error) return { ok: false, error: "We couldn't save that. Try again." };
+  return { ok: true };
 }

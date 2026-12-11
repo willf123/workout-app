@@ -30,6 +30,7 @@ export type WorkoutView = {
 export type WorkoutSummary = {
   id: string;
   localDate: string;
+  status: "active" | "done";
   durationMin: number | null;
   kcal: number;
   /** Cardio-only workouts show the activity; the rest show strength totals. */
@@ -102,23 +103,23 @@ export async function loadWorkout({ supabase }: Session, id: string): Promise<Wo
   };
 }
 
-/** The most recent finished workouts with their tonnage or cardio activity. */
-export async function loadRecentWorkouts({ supabase }: Session, limit = 5): Promise<WorkoutSummary[]> {
-  const { data: workouts } = await supabase
-    .from("workouts")
-    .select("id, local_date, duration_min, kcal_burned, kcal_override")
-    .eq("status", "done")
-    .order("local_date", { ascending: false })
-    .order("started_at", { ascending: false })
-    .limit(limit);
-  if (!workouts?.length) return [];
+type WorkoutRow = {
+  id: string;
+  local_date: string;
+  status: string;
+  duration_min: number | string | null;
+  kcal_burned: number | string | null;
+  kcal_override: number | string | null;
+};
+const SUMMARY_COLUMNS = "id, local_date, status, duration_min, kcal_burned, kcal_override";
+
+/** Tonnage, exercise count, cardio activity and total kcal for each workout. */
+async function summarize({ supabase }: Session, workouts: WorkoutRow[]): Promise<WorkoutSummary[]> {
+  if (!workouts.length) return [];
   const ids = workouts.map((w) => w.id);
   const [{ data: sets }, { data: cardio }] = await Promise.all([
     supabase.from("workout_sets").select("workout_id, exercise_id, reps, weight_kg, done").in("workout_id", ids),
-    supabase
-      .from("cardio_entries")
-      .select(`${CARDIO_COLUMNS}, exercises(name)`)
-      .in("workout_id", ids),
+    supabase.from("cardio_entries").select(`${CARDIO_COLUMNS}, exercises(name)`).in("workout_id", ids),
   ]);
   return workouts.map((w) => {
     const own = (sets ?? []).filter((s) => s.workout_id === w.id).map((s) => ({ ...s, weight_kg: Number(s.weight_kg) }));
@@ -131,6 +132,7 @@ export async function loadRecentWorkouts({ supabase }: Session, limit = 5): Prom
     return {
       id: w.id,
       localDate: w.local_date,
+      status: w.status === "active" ? "active" : "done",
       durationMin: num(w.duration_min),
       kcal,
       cardio:
@@ -143,21 +145,48 @@ export async function loadRecentWorkouts({ supabase }: Session, limit = 5): Prom
   });
 }
 
+/** The most recent finished workouts with their tonnage or cardio activity. */
+export async function loadRecentWorkouts(session: Session, limit = 5): Promise<WorkoutSummary[]> {
+  const { data } = await session.supabase
+    .from("workouts")
+    .select(SUMMARY_COLUMNS)
+    .eq("status", "done")
+    .order("local_date", { ascending: false })
+    .order("started_at", { ascending: false })
+    .limit(limit);
+  return summarize(session, data ?? []);
+}
+
+/** Every workout on one diary day, live ones included, in the order they started. */
+export async function loadDayWorkouts(session: Session, date: string): Promise<WorkoutSummary[] | null> {
+  const { data, error } = await session.supabase
+    .from("workouts")
+    .select(SUMMARY_COLUMNS)
+    .eq("local_date", date)
+    .order("started_at")
+    .limit(50);
+  if (error) return null;
+  return summarize(session, data ?? []);
+}
+
 /** The sets from the most recent other workout that included this exercise. */
 export async function lastSetsFor({ supabase }: Session, exerciseId: string, excludeWorkoutId: string): Promise<PrefillSet[]> {
+  // The latest workout by its day and start, not by when its sets were saved:
+  // a session logged after the fact for an earlier day isn't "last time".
   const { data: latest } = await supabase
-    .from("workout_sets")
-    .select("workout_id")
-    .eq("exercise_id", exerciseId)
-    .neq("workout_id", excludeWorkoutId)
-    .order("created_at", { ascending: false })
+    .from("workouts")
+    .select("id, workout_sets!inner(exercise_id)")
+    .eq("workout_sets.exercise_id", exerciseId)
+    .neq("id", excludeWorkoutId)
+    .order("local_date", { ascending: false })
+    .order("started_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (!latest) return [];
   const { data } = await supabase
     .from("workout_sets")
     .select("reps, weight_kg")
-    .eq("workout_id", latest.workout_id)
+    .eq("workout_id", latest.id)
     .eq("exercise_id", exerciseId)
     .order("set_no");
   return (data ?? []).map((s) => ({ reps: s.reps, weight_kg: Number(s.weight_kg) }));

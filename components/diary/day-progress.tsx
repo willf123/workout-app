@@ -1,10 +1,19 @@
+import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
-import type { Macros, Progress } from "@/lib/nutrition/totals";
+import type { Budget, Macros, Progress } from "@/lib/nutrition/totals";
 import { cn } from "@/lib/utils";
 
-// The day's intake against the profile targets: calories up top, macros below.
+// The day's intake against the profile targets: calories up top, with
+// Goal − Food + Exercise = Remaining, then macros below.
 
-type Props = { progress: Record<keyof Macros, Progress> };
+type Props = {
+  progress: Record<keyof Macros, Progress>;
+  /** null before the profile has a calorie target. */
+  budget: Budget | null;
+  /** All exercise calories burned today; `budget.exercise` is the counted share. */
+  burned: number;
+  eatbackPct: number;
+};
 
 const MACROS = [
   { key: "protein_g", label: "Protein", color: "bg-sky-500" },
@@ -12,12 +21,12 @@ const MACROS = [
   { key: "fat_g", label: "Fat", color: "bg-rose-500" },
 ] as const;
 
-export function DayProgress({ progress }: Props) {
+export function DayProgress({ progress, budget, burned, eatbackPct }: Props) {
   const kcal = progress.kcal;
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
-        {kcal.target === null ? (
+        {kcal.target === null || budget === null ? (
           <div>
             <p className="text-sm text-muted-foreground">Eaten</p>
             <p className="text-3xl font-semibold tabular-nums">
@@ -37,13 +46,21 @@ export function DayProgress({ progress }: Props) {
                   <span className="text-base font-normal text-muted-foreground">kcal</span>
                 </p>
               </div>
-              <p className="text-right text-xs text-muted-foreground tabular-nums">
-                {kcal.eaten} eaten
-                <br />
-                {kcal.target} goal
-              </p>
             </div>
             <Bar label="Calories" progress={kcal} unit="kcal" color="bg-primary" />
+            <BudgetLine budget={budget} />
+            {burned > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {eatbackPct === 100
+                  ? `All ${burned} kcal burned counts.`
+                  : eatbackPct === 0
+                    ? `${burned} kcal burned; exercise isn't added to your budget.`
+                    : `${eatbackPct}% of ${burned} kcal burned counts.`}{" "}
+                <Link href="/settings#eatback" className="underline underline-offset-2">
+                  Change
+                </Link>
+              </p>
+            )}
           </div>
         )}
 
@@ -64,6 +81,41 @@ export function DayProgress({ progress }: Props) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** Goal − Food + Exercise = Remaining, laid out as a sum. */
+function BudgetLine({ budget }: { budget: Budget }) {
+  const terms = [
+    { label: "Goal", value: budget.goal, sign: "" },
+    { label: "Food", value: budget.food, sign: "−" },
+    { label: "Exercise", value: budget.exercise, sign: "+" },
+    { label: "Remaining", value: budget.remaining, sign: "=" },
+  ];
+  return (
+    <>
+      <p className="sr-only">
+        Goal {budget.goal} minus food {budget.food} plus exercise {budget.exercise} equals {budget.remaining} kcal
+        remaining.
+      </p>
+      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-end gap-x-1 text-center" aria-hidden>
+        {terms.map((t) => (
+          <Term key={t.label} {...t} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Term({ label, value, sign }: { label: string; value: number; sign: string }) {
+  return (
+    <>
+      {sign && <span className="pb-0.5 text-sm text-muted-foreground">{sign}</span>}
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[11px] text-muted-foreground">{label}</span>
+        <span className="text-sm font-semibold tabular-nums">{value.toLocaleString("en-US")}</span>
+      </span>
+    </>
   );
 }
 

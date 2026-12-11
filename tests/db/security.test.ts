@@ -222,6 +222,15 @@ describe("profiles", () => {
     expect(error).not.toBeNull();
   });
 
+  it("lets the owner set the exercise eat-back share to 0, 50 or 100 only", async () => {
+    const ok = await a.client.from("profiles").update({ exercise_eatback_pct: 100 }).eq("id", a.userId);
+    expect(ok.error).toBeNull();
+    const bad = await a.client.from("profiles").update({ exercise_eatback_pct: 75 }).eq("id", a.userId);
+    expect(bad.error).not.toBeNull();
+    const { data } = await a.client.from("profiles").select("exercise_eatback_pct").single();
+    expect(data?.exercise_eatback_pct).toBe(100);
+  });
+
   it("won't let a guest mark themselves as not a guest", async () => {
     const { error } = await a.client.from("profiles").update({ is_guest: false }).eq("id", a.userId);
     expect(error?.code).toBe(PERMISSION_DENIED);

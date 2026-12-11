@@ -8,7 +8,7 @@ import {
 } from "@/lib/meals/favorites";
 import { saveMealSchema, updateMealSchema } from "@/lib/meals/schema";
 import { isMealType } from "@/lib/meals/time";
-import { dayProgress, progress, sumItems } from "@/lib/nutrition/totals";
+import { budget, dayProgress, exerciseCredit, isEatbackPct, progress, sumItems } from "@/lib/nutrition/totals";
 
 const item = (kcal: number, p = 0, c = 0, f = 0) => ({ kcal, protein_g: p, carbs_g: c, fat_g: f });
 
@@ -141,5 +141,41 @@ describe("meal schemas", () => {
     expect(isMealType("snack")).toBe(true);
     expect(isMealType("brunch")).toBe(false);
     expect(isMealType(undefined)).toBe(false);
+  });
+});
+
+describe("exercise in the budget", () => {
+  it("counts 0, 50 or 100% of exercise calories", () => {
+    expect(exerciseCredit(314, 0)).toBe(0);
+    expect(exerciseCredit(314, 50)).toBe(157);
+    expect(exerciseCredit(315, 50)).toBe(158);
+    expect(exerciseCredit(314, 100)).toBe(314);
+    expect(exerciseCredit(0, 100)).toBe(0);
+    expect(exerciseCredit(-5, 100)).toBe(0);
+  });
+
+  it("Goal − Food + Exercise = Remaining, for each eat-back setting", () => {
+    for (const [pct, remaining] of [
+      [0, 900],
+      [50, 1100],
+      [100, 1300],
+    ] as const) {
+      expect(budget(2000, 1100, exerciseCredit(400, pct)).remaining).toBe(remaining);
+    }
+    expect(budget(2000, 2500, 100)).toEqual({ goal: 2000, food: 2500, exercise: 100, remaining: -400 });
+  });
+
+  it("raises the calorie target, not the macros", () => {
+    const p = dayProgress(sumItems([item(1800, 100)]), { kcal: 2000, protein_g: 150, carbs_g: null, fat_g: null }, 200);
+    expect(p.kcal.target).toBe(2200);
+    expect(p.kcal.remaining).toBe(400);
+    expect(p.protein_g.target).toBe(150);
+    expect(dayProgress(sumItems([]), { kcal: null, protein_g: null, carbs_g: null, fat_g: null }, 300).kcal.target).toBeNull();
+  });
+
+  it("knows the allowed settings", () => {
+    expect(isEatbackPct(50)).toBe(true);
+    expect(isEatbackPct(75)).toBe(false);
+    expect(isEatbackPct("50")).toBe(false);
   });
 });

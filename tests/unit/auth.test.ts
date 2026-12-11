@@ -3,6 +3,7 @@ import { authErrorMessage, checkEmail, checkNewPassword, safeNext } from "@/lib/
 import { needsProfile, redirectFor, type Viewer } from "@/lib/auth/routes";
 import { hoursBefore, isCronAuthorized } from "@/lib/cron/auth";
 import { isValidTimeZone } from "@/lib/meals/time";
+import { liftFromKg } from "@/lib/exercise/units";
 import { sumItems } from "@/lib/nutrition/totals";
 import { DEMO_DAYS, DEMO_PROFILE, demoBirthYear, demoWeek } from "@/supabase/seed/demo-week";
 
@@ -128,6 +129,38 @@ describe("demo week", () => {
     }
     expect(meals.filter((m) => m.source === "manual").every((m) => m.items.every((i) => i.ai_confidence === null))).toBe(true);
     expect(weights.length).toBe(5);
+  });
+
+  it("adds two strength sessions, a run and, after 8 am, today's walk", () => {
+    const { workouts } = demoWeek("2026-12-10", 14);
+    expect(workouts.map((w) => [w.local_date, w.cardio?.exercise ?? "strength"])).toEqual([
+      ["2026-12-05", "strength"],
+      ["2026-12-07", "Running"],
+      ["2026-12-09", "strength"],
+      ["2026-12-10", "Walking"],
+    ]);
+    expect(demoWeek("2026-12-10", 7.5).workouts.some((w) => w.local_date === "2026-12-10")).toBe(false);
+
+    for (const w of workouts) {
+      if (w.cardio) {
+        // Cardio calories sit on the entry, as when the app logs cardio.
+        expect(w.kcal_burned).toBeNull();
+        expect(w.sets).toEqual([]);
+        expect(w.cardio.kcal_burned).toBeGreaterThan(50);
+        expect(w.cardio.distance_km! / (w.cardio.duration_min / 60)).toBeCloseTo(w.cardio.speed_kmh!, 1);
+      } else {
+        expect(w.kcal_burned).toBeGreaterThan(150);
+        expect(w.sets.length).toBeGreaterThanOrEqual(9);
+      }
+    }
+    // A 5 km run in 32 min (9.4 km/h) at about 68 kg: MET ≈ 8.8, so about 320 kcal.
+    const run = workouts[1].cardio!;
+    // Plate-friendly weights in either unit: 50 kg, or 110 lb stored as kg.
+    expect(workouts[2].sets[0].weight_kg).toBe(50);
+    const imperial = demoWeek("2026-12-10", 14, "imperial").workouts[2].sets[0].weight_kg;
+    expect(liftFromKg(imperial, "imperial")).toBe(110);
+    expect(run.kcal_burned).toBeGreaterThan(280);
+    expect(run.kcal_burned).toBeLessThan(360);
   });
 
   it("is deterministic and sets a sensible age", () => {

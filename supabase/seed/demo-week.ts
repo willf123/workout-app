@@ -1,9 +1,14 @@
+import { CATALOG } from "@/lib/exercise/catalog";
+import { computeCardio } from "@/lib/exercise/logging";
+import { strengthKcal } from "@/lib/exercise/session";
+import { liftToKg } from "@/lib/exercise/units";
 import { addDays } from "@/lib/meals/dates";
 import { calculateTargets } from "@/lib/nutrition/tdee";
 import type { MealType } from "@/lib/meals/time";
+import type { Units } from "@/lib/units";
 
 // The guest demo's sample data: a complete profile (so onboarding is skipped)
-// and a week of meals and weigh-ins ending today. Pure and deterministic, so
+// and a week of meals, weigh-ins and workouts ending today. Pure and deterministic, so
 // it's unit-tested; the demo action inserts the result with is_sample = true.
 
 export const DEMO_DAYS = 7;
@@ -21,6 +26,24 @@ type Source = "text" | "manual";
 
 export type DemoMeal = { local_date: string; meal_type: MealType; source: Source; items: Item[] };
 export type DemoWeight = { local_date: string; weight_kg: number };
+export type DemoSet = { exercise: string; position: number; set_no: number; reps: number; weight_kg: number };
+export type DemoCardio = {
+  exercise: string;
+  duration_min: number;
+  distance_km: number | null;
+  speed_kmh: number | null;
+  kcal_burned: number;
+};
+/** A finished workout: strength sets, or one cardio entry (as the app logs cardio). */
+export type DemoWorkout = {
+  local_date: string;
+  days_ago: number;
+  duration_min: number;
+  /** The strength estimate; null for cardio, whose calories sit on the entry. */
+  kcal_burned: number | null;
+  sets: DemoSet[];
+  cardio: DemoCardio | null;
+};
 
 /** Weigh-ins drift down about 0.1 kg a day, with a little day-to-day noise. */
 const WEIGHT_START_KG = 68.9;
@@ -97,7 +120,85 @@ const MENU: Record<MealType, Item[][]> = {
  */
 const TODAY_AFTER_HOUR: Record<MealType, number> = { breakfast: 6, lunch: 12, snack: 15.5, dinner: 19 };
 
-export function demoWeek(today: string, hour: number): { meals: DemoMeal[]; weights: DemoWeight[] } {
+/** Weights in both units, so the demo shows plate-friendly numbers either way. */
+type Lift = [exercise: string, sets: number, reps: number, kg: number, lb: number];
+type Plan =
+  | { daysAgo: number; minutes: number; lifts: Lift[] }
+  | { daysAgo: number; minutes: number; cardio: string; distanceKm: number; afterHour?: number };
+
+/**
+ * Two full-body sessions, a run and today's morning walk. Back squat repeats,
+ * so a new session in the demo pre-fills it from yesterday.
+ */
+const WORKOUT_PLAN: Plan[] = [
+  {
+    daysAgo: 5,
+    minutes: 50,
+    lifts: [
+      ["Bench press", 3, 8, 40, 90],
+      ["Barbell row", 3, 10, 35, 75],
+      ["Back squat", 3, 8, 45, 100],
+    ],
+  },
+  { daysAgo: 3, minutes: 32, cardio: "Running", distanceKm: 5 },
+  {
+    daysAgo: 1,
+    minutes: 55,
+    lifts: [
+      ["Back squat", 4, 6, 50, 110],
+      ["Romanian deadlift", 3, 10, 40, 90],
+      ["Overhead press", 3, 8, 25, 55],
+      ["Lat pulldown", 3, 10, 35, 80],
+    ],
+  },
+  { daysAgo: 0, minutes: 30, cardio: "Walking", distanceKm: 2.5, afterHour: 8 },
+];
+
+function catalogExercise(name: string) {
+  const exercise = CATALOG.find((e) => e.name === name);
+  if (!exercise) throw new Error(`Demo exercise not in the catalog: ${name}`);
+  return exercise;
+}
+
+function demoWorkouts(today: string, hour: number, units: Units): DemoWorkout[] {
+  const workouts: DemoWorkout[] = [];
+  for (const plan of WORKOUT_PLAN) {
+    const weightKg = demoWeight(DEMO_DAYS - 1 - plan.daysAgo);
+    const base = { local_date: addDays(today, -plan.daysAgo), days_ago: plan.daysAgo, duration_min: plan.minutes };
+    if ("lifts" in plan) {
+      const sets = plan.lifts.flatMap(([exercise, count, reps, kg, lb], position) => {
+        const weight_kg = units === "imperial" ? liftToKg(lb, "imperial") : kg;
+        return Array.from({ length: count }, (_, i) => ({ exercise, position, set_no: i + 1, reps, weight_kg }));
+      });
+      workouts.push({ ...base, kcal_burned: strengthKcal(weightKg, plan.minutes), sets, cardio: null });
+    } else {
+      if (plan.daysAgo === 0 && hour < (plan.afterHour ?? 0)) continue;
+      const exercise = catalogExercise(plan.cardio);
+      const r = computeCardio(exercise, { durationMin: plan.minutes, distanceKm: plan.distanceKm, speedKmh: null }, weightKg);
+      if (!r) throw new Error(`Demo cardio doesn't solve: ${plan.cardio}`);
+      workouts.push({
+        ...base,
+        kcal_burned: null,
+        sets: [],
+        cardio: {
+          exercise: exercise.name,
+          duration_min: plan.minutes,
+          distance_km: r.distanceKm,
+          speed_kmh: r.speedKmh,
+          kcal_burned: r.kcal,
+        },
+      });
+    }
+  }
+  for (const w of workouts) for (const s of w.sets) catalogExercise(s.exercise);
+  return workouts;
+}
+
+export function demoWeek(
+  today: string,
+  hour: number,
+  units: Units = "metric",
+): { meals: DemoMeal[]; weights: DemoWeight[]; workouts: DemoWorkout[] } {
   const meals: DemoMeal[] = [];
   const weights: DemoWeight[] = [];
 
@@ -127,7 +228,7 @@ export function demoWeek(today: string, hour: number): { meals: DemoMeal[]; weig
       weights.push({ local_date: date, weight_kg: demoWeight(i) });
     }
   }
-  return { meals, weights };
+  return { meals, weights, workouts: demoWorkouts(today, hour, units) };
 }
 
 /** Birth year that makes the sample profile DEMO_AGE today. */

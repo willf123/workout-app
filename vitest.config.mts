@@ -8,5 +8,9 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts"],
     environment: "node",
+    // Vitest 5's on-disk module cache intermittently fails every file with
+    // "Cannot read properties of undefined (reading 'config')"; the suite is
+    // small enough that cold transforms cost nothing.
+    fsModuleCache: false,
   },
 });

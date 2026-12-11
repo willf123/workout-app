@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { InstallCard } from "@/components/app/install";
+import { EatbackSetting } from "@/components/settings/eatback-setting";
 import { SettingsForm } from "@/components/settings/settings-form";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sameTargets } from "@/lib/nutrition/tdee";
 import { calculatedFor, loadProfile } from "@/lib/profile/server";
@@ -46,20 +47,34 @@ async function Settings() {
   const targets = p.targets ?? calculated;
 
   return (
-    <SettingsForm
-      initial={{
-        units: p.units,
-        gender: p.gender,
-        formula: p.formula,
-        age: p.age,
-        heightCm: p.heightCm,
-        weightKg: p.weightKg,
-        activity: p.activity,
-        goal: p.goal,
-        targets,
-        targetsOverridden: p.targetsOverridden,
-        suggested: p.targetsOverridden && !sameTargets(targets, calculated) ? calculated : null,
-      }}
-    />
+    <>
+      <SettingsForm
+        initial={{
+          units: p.units,
+          gender: p.gender,
+          formula: p.formula,
+          age: p.age,
+          heightCm: p.heightCm,
+          weightKg: p.weightKg,
+          activity: p.activity,
+          goal: p.goal,
+          targets,
+          targetsOverridden: p.targetsOverridden,
+          suggested: p.targetsOverridden && !sameTargets(targets, calculated) ? calculated : null,
+        }}
+      />
+      <Card id="eatback" className="scroll-mt-20">
+        <CardHeader>
+          <CardTitle>Exercise calories</CardTitle>
+          <CardDescription>
+            How much of what you burn is added to your daily calorie goal. Burn estimates tend to run high, so half is
+            the default.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <EatbackSetting initial={p.eatbackPct} />
+        </CardContent>
+      </Card>
+    </>
   );
 }

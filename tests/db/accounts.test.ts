@@ -18,7 +18,7 @@ afterAll(async () => {
   for (const g of guests) await deleteGuest(g);
 });
 
-const count = async (table: "meals" | "weight_entries", userId: string, sample?: boolean) => {
+const count = async (table: "meals" | "weight_entries" | "workouts", userId: string, sample?: boolean) => {
   let q = admin.from(table).select("id", { count: "exact", head: true }).eq("user_id", userId);
   if (sample !== undefined) q = q.eq("is_sample", sample);
   return (await q).count ?? 0;
@@ -53,6 +53,12 @@ describe("demo seed", () => {
     expect(await count("meals", g.userId, false)).toBe(0);
     expect(await count("meals", g.userId, true)).toBeGreaterThan(15);
     expect(await count("weight_entries", g.userId, true)).toBe(5);
+    // 3 pm local: both strength sessions, the run and today's walk.
+    expect(await count("workouts", g.userId, true)).toBe(4);
+    const { data: sets } = await admin.from("workout_sets").select("id").eq("user_id", g.userId);
+    expect(sets?.length).toBe(22);
+    const { data: cardio } = await admin.from("cardio_entries").select("id").eq("user_id", g.userId);
+    expect(cardio?.length).toBe(2);
 
     const { data: items } = await admin.from("meal_items").select("id").eq("user_id", g.userId);
     expect(items?.length).toBeGreaterThan(30);
@@ -92,6 +98,9 @@ describe("converting a guest", () => {
 
     expect(await count("meals", g.userId, true)).toBe(0);
     expect(await count("weight_entries", g.userId, true)).toBe(0);
+    expect(await count("workouts", g.userId, true)).toBe(0);
+    const { data: sets } = await admin.from("workout_sets").select("id").eq("user_id", g.userId);
+    expect(sets).toEqual([]);
     const { data: own } = await admin.from("meals").select("id").eq("user_id", g.userId);
     expect(own).toEqual([{ id: ownMealId }]);
   });

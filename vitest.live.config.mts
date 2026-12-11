@@ -17,6 +17,10 @@ export default defineConfig(({ mode }) => ({
   test: {
     include: ["tests/db/**/*.test.ts", "tests/live/**/*.test.ts"],
     environment: "node",
+    // Vitest 5's on-disk module cache intermittently fails every file with
+    // "Cannot read properties of undefined (reading 'config')"; the suite is
+    // small enough that cold transforms cost nothing.
+    fsModuleCache: false,
     // Only the prefixes the tests need: an empty prefix copies all of process.env,
     // which overwrites vitest's own worker variables and crashes collection.
     env: loadEnv(mode, process.cwd(), ["NEXT_PUBLIC_", "SUPABASE_", "GEMINI_", "AI_", "TEST_"]),

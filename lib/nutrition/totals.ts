@@ -1,5 +1,6 @@
 // Daily sums and progress against targets for the diary. Pure, so it's
-// unit-tested. Exercise calories join the budget with the workout tracker.
+// unit-tested. Exercise calories join the budget through the eat-back share:
+// Goal − Food + Exercise × eat-back = Remaining.
 
 export type Macros = { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
 export type Targets = { [K in keyof Macros]: number | null };
@@ -46,10 +47,35 @@ export function progress(eaten: number, target: number | null): Progress {
   return { eaten, target, remaining, fraction: Math.min(1, eaten / target), over: eaten > target };
 }
 
-/** Progress for calories and each macro. */
-export function dayProgress(totals: Macros, targets: Targets): Record<keyof Macros, Progress> {
+/** The share of exercise calories that counts toward the budget (spec: 0, 50 or 100%). */
+export const EATBACK_OPTIONS = [0, 50, 100] as const;
+export type EatbackPct = (typeof EATBACK_OPTIONS)[number];
+export const DEFAULT_EATBACK: EatbackPct = 50;
+
+export function isEatbackPct(value: unknown): value is EatbackPct {
+  return (EATBACK_OPTIONS as readonly unknown[]).includes(value);
+}
+
+/** Exercise calories that count toward the day's budget, whole kcal. */
+export function exerciseCredit(burnedKcal: number, pct: number): number {
+  if (!(burnedKcal > 0) || !(pct > 0)) return 0;
+  return Math.round((burnedKcal * Math.min(pct, 100)) / 100);
+}
+
+export type Budget = { goal: number; food: number; exercise: number; remaining: number };
+
+/** Goal − Food + Exercise (already scaled by the eat-back share) = Remaining. */
+export function budget(goal: number, food: number, exerciseCounted: number): Budget {
+  return { goal, food, exercise: exerciseCounted, remaining: Math.round(goal - food + exerciseCounted) };
+}
+
+/**
+ * Progress for calories and each macro. Counted exercise calories raise the
+ * calorie target for the day; macros are unchanged.
+ */
+export function dayProgress(totals: Macros, targets: Targets, exerciseCounted = 0): Record<keyof Macros, Progress> {
   return {
-    kcal: progress(totals.kcal, targets.kcal),
+    kcal: progress(totals.kcal, targets.kcal === null ? null : targets.kcal + exerciseCounted),
     protein_g: progress(totals.protein_g, targets.protein_g),
     carbs_g: progress(totals.carbs_g, targets.carbs_g),
     fat_g: progress(totals.fat_g, targets.fat_g),

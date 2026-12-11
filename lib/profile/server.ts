@@ -7,6 +7,7 @@ import {
   type Formula,
   type Goal,
 } from "@/lib/nutrition/tdee";
+import { DEFAULT_EATBACK, isEatbackPct, type EatbackPct } from "@/lib/nutrition/totals";
 import type { Session } from "@/lib/supabase/session";
 import type { Units } from "@/lib/units";
 import type { Gender } from "./schema";
@@ -24,6 +25,8 @@ export type ProfileView = {
   targetsOverridden: boolean;
   /** Latest weigh-in, which is the current weight. */
   weightKg: number | null;
+  /** Share of exercise calories added to the day's budget: 0, 50 or 100. */
+  eatbackPct: EatbackPct;
 };
 
 /** The profile plus the latest weight, in the shapes the forms use. */
@@ -32,7 +35,7 @@ export async function loadProfile({ supabase, userId }: Session, today: string):
     supabase
       .from("profiles")
       .select(
-        "units_pref, gender, formula_sex, birth_year, height_cm, activity_level, goal, timezone, target_kcal, target_protein_g, target_carbs_g, target_fat_g, targets_overridden",
+        "units_pref, gender, formula_sex, birth_year, height_cm, activity_level, goal, timezone, target_kcal, target_protein_g, target_carbs_g, target_fat_g, targets_overridden, exercise_eatback_pct",
       )
       .eq("id", userId)
       .maybeSingle(),
@@ -61,6 +64,7 @@ export async function loadProfile({ supabase, userId }: Session, today: string):
       : null,
     targetsOverridden: p.targets_overridden,
     weightKg: w ? Number(w.weight_kg) : null,
+    eatbackPct: isEatbackPct(p.exercise_eatback_pct) ? p.exercise_eatback_pct : DEFAULT_EATBACK,
   };
 }
 
