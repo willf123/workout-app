@@ -98,6 +98,9 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
   const [mealType, setMealType] = useState<MealType>(defaultMealType);
   const [saving, startSaving] = useTransition();
   const [busyFavorite, setBusyFavorite] = useState<string | null>(null);
+  // Two inputs: "capture" makes phones open the camera straight away; without
+  // it, Android 14+ shows the system photo picker, which may hide the camera.
+  const cameraInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
 
@@ -538,19 +541,28 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
       ) : mode === "photo" ? (
         <Card>
           <CardContent className="flex flex-col gap-3">
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden
-              onChange={(ev) => {
-                const file = ev.target.files?.[0];
-                ev.target.value = ""; // let the same file be picked again
-                if (file) void onPhotoChosen(file);
-              }}
-            />
+            {(
+              [
+                [cameraInput, true],
+                [fileInput, false],
+              ] as const
+            ).map(([ref, camera]) => (
+              <input
+                key={camera ? "camera" : "file"}
+                ref={ref}
+                type="file"
+                accept="image/*"
+                capture={camera ? "environment" : undefined}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(ev) => {
+                  const file = ev.target.files?.[0];
+                  ev.target.value = ""; // let the same file be picked again
+                  if (file) void onPhotoChosen(file);
+                }}
+              />
+            ))}
             {photo ? (
               <>
                 <MealPhoto url={photo.url} />
@@ -559,22 +571,41 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
                     <Sparkles data-icon="inline-start" />
                     Estimate again
                   </Button>
-                  <Button variant="outline" onClick={() => fileInput.current?.click()}>
-                    <ImagePlus data-icon="inline-start" />
-                    Another photo
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Take another photo"
+                    title="Take another photo"
+                    onClick={() => cameraInput.current?.click()}
+                  >
+                    <Camera />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Choose another photo"
+                    title="Choose another photo"
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <ImagePlus />
                   </Button>
                 </div>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
+              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed px-4 text-center text-muted-foreground">
                 <Camera className="size-8" aria-hidden />
-                <span className="text-sm font-medium">Take or choose a photo</span>
                 <span className="text-xs">The AI lists each food with calories and macros.</span>
-              </button>
+                <div className="flex w-full max-w-xs flex-col gap-2">
+                  <Button onClick={() => cameraInput.current?.click()}>
+                    <Camera data-icon="inline-start" />
+                    Take photo
+                  </Button>
+                  <Button variant="outline" onClick={() => fileInput.current?.click()}>
+                    <ImagePlus data-icon="inline-start" />
+                    Choose photo
+                  </Button>
+                </div>
+              </div>
             )}
           </CardContent>
         </Card>
