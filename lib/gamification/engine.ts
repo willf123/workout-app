@@ -105,9 +105,14 @@ export type Clock = { now: Date; today: string; hour: number };
 
 const LEVEL_NAMES = ["Rookie", "Regular", "Committed", "Athlete", "Elite", "Legend"];
 
-/** XP needed to go from `level` to `level + 1`. */
+/**
+ * XP needed to go from `level` to `level + 1`: 100, 150, 300, 550, 900…
+ * Steeper than fitness-coach's chat-only curve, because meals, weigh-ins and
+ * workouts earn far more per day. Legend (level 6) takes 2,000 XP, about five
+ * weeks of everyday logging.
+ */
 export function xpForLevel(level: number): number {
-  return 50 + 25 * (level - 1);
+  return 100 + 50 * (level - 1) ** 2;
 }
 
 export function levelName(level: number): string {

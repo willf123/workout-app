@@ -159,7 +159,7 @@ describe("badges and levels", () => {
   });
 
   it("reports level-ups and new badges", () => {
-    const start: Progress = { ...initialProgress, xp: 45 };
+    const start: Progress = { ...initialProgress, xp: 95 };
     const r = award(start, workout, at());
     expect(r.levelUp).toMatchObject({ level: 2, name: "Regular" });
     expect(r.newBadges.map((b) => b.id)).toEqual(["first-rep"]);
@@ -171,11 +171,13 @@ describe("badges and levels", () => {
     });
   });
 
-  it("levels up on the fitness-coach curve", () => {
-    expect(levelInfo(0)).toMatchObject({ level: 1, into: 0, needed: 50 });
-    expect(levelInfo(50)).toMatchObject({ level: 2, into: 0, needed: 75 });
-    expect(levelInfo(50 + 75 + 100 + 125 + 150 + 175).name).toBe("Legend II");
-    expect(plateCounts(25)).toEqual({ info: levelInfo(25), slots: 5, filled: 2 });
+  it("levels up on a curve that steepens", () => {
+    expect(levelInfo(0)).toMatchObject({ level: 1, into: 0, needed: 100 });
+    expect(levelInfo(100)).toMatchObject({ level: 2, into: 0, needed: 150 });
+    expect(levelInfo(1999)).toMatchObject({ level: 5, name: "Elite" });
+    expect(levelInfo(2000)).toMatchObject({ level: 6, name: "Legend", needed: 1350 });
+    expect(levelInfo(3350).name).toBe("Legend II");
+    expect(plateCounts(25)).toEqual({ info: levelInfo(25), slots: 8, filled: 2 });
   });
 });
 

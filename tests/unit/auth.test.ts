@@ -172,7 +172,9 @@ describe("demo week", () => {
     expect(p.today.day).toBe("2026-12-10");
     expect(p.today.counts).toEqual({ weigh_in: 1, meal: 2, workout: 1 });
     expect(p.totalEvents).toBe(week.meals.length + week.weights.length + week.workouts.length);
-    expect(levelInfo(p.xp).level).toBeGreaterThan(3);
+    // Level 3, a meal and a workout short of level 4, so a guest can level up in the demo.
+    expect(levelInfo(p.xp)).toMatchObject({ level: 3, needed: 300 });
+    expect(levelInfo(p.xp).needed - levelInfo(p.xp).into).toBeLessThanOrEqual(35);
     expect(Object.keys(p.badges).sort()).toEqual(
       ["first-bite", "first-rep", "on-a-roll", "on-the-scale", "warm-up", "week-strong"].sort(),
     );
