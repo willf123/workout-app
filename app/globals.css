@@ -7,6 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  /* Progress only: plates, the goal ring, streak days and unlocked badges. */
+  --color-lime: var(--lime);
+  --color-lime-soft: var(--lime-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-geist-sans);
@@ -73,6 +76,8 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
+  --lime: #c6f432;
+  --lime-soft: #eefbc4;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -84,6 +89,8 @@
 }
 
 .dark {
+  --lime: #c6f432;
+  --lime-soft: #3a4a12;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -126,5 +133,25 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* A short lime pulse on the progress bar for a level-up or a new badge. */
+@keyframes xp-celebrate {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--lime) 90%, transparent);
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.02);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xp-celebrate {
+    animation: xp-celebrate 900ms ease-out 2;
   }
 }

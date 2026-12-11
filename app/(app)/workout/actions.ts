@@ -13,6 +13,7 @@ import {
   workoutDetailsSchema,
 } from "@/lib/exercise/logging";
 import { durationMinutes, prefillRows, strengthKcal, syncSchema, type PrefillSet } from "@/lib/exercise/session";
+import { awardXp } from "@/lib/gamification/server";
 import { isDiaryDate } from "@/lib/meals/dates";
 import { lastSetsFor, loadActiveWorkoutId } from "@/lib/exercise/workouts";
 import { loadProfile } from "@/lib/profile/server";
@@ -164,7 +165,7 @@ export async function finishWorkout(input: unknown): Promise<Done> {
   const profile = await loadProfile(session, today);
   const now = new Date();
   const durationMin = durationMinutes(w.started_at, now);
-  const { error } = await session.supabase
+  const { data, error } = await session.supabase
     .from("workouts")
     .update({
       status: "done",
@@ -174,8 +175,11 @@ export async function finishWorkout(input: unknown): Promise<Done> {
       kcal_override: kcalOverride,
     })
     .eq("id", workoutId)
-    .eq("status", "active");
+    .eq("status", "active")
+    .select("id");
   if (error) return { ok: false, error: "Couldn't finish the workout. Try again." };
+  // Only the call that actually finished it earns XP (not a double tap).
+  if (data?.length === 1) await awardXp(session, { kind: "workout" });
   return { ok: true };
 }
 
@@ -225,6 +229,7 @@ export async function createPastWorkout(input: unknown): Promise<{ ok: false; er
     .select("id")
     .single();
   if (error || !data) return { ok: false, error: "Couldn't create the workout. Try again." };
+  await awardXp(session, { kind: "workout" });
   redirect(`/workout/${data.id}`);
 }
 
@@ -345,5 +350,6 @@ export async function saveCardio(input: unknown): Promise<{ ok: true; workoutId:
     await session.supabase.from("workouts").delete().eq("id", w.id);
     return { ok: false, error: FAILED };
   }
+  await awardXp(session, { kind: "workout" });
   return { ok: true, workoutId: w.id };
 }

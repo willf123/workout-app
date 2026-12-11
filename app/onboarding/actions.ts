@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { birthYearFor, calculateTargets, sameTargets } from "@/lib/nutrition/tdee";
 import { isValidTimeZone, localDateIn } from "@/lib/meals/time";
 import { formulaFor, onboardingSchema } from "@/lib/profile/schema";
+import { awardXp } from "@/lib/gamification/server";
 import { saveWeighIn, targetColumns } from "@/lib/profile/server";
 import { getSession, SESSION_EXPIRED, userToday } from "@/lib/supabase/session";
 
@@ -41,7 +42,7 @@ export async function finishOnboarding(input: unknown): Promise<OnboardingResult
   const targets = p.targets ?? calculated;
 
   // Weight first: the profile update marks onboarding done, so it goes last.
-  const { error: weightError } = await saveWeighIn(session, today, p.weightKg);
+  const { error: weightError, created } = await saveWeighIn(session, today, p.weightKg);
   if (weightError) return { ok: false, error: SAVE_FAILED };
 
   const { error } = await session.supabase
@@ -62,5 +63,7 @@ export async function finishOnboarding(input: unknown): Promise<OnboardingResult
     .eq("id", session.userId);
   if (error) return { ok: false, error: SAVE_FAILED };
 
+  // After the profile update, so the award uses the timezone just saved.
+  if (created) await awardXp(session, { kind: "weigh_in" });
   redirect("/diary");
 }

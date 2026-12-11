@@ -4,13 +4,17 @@ import { connection } from "next/server";
 import { signOut } from "@/app/(auth)/actions";
 import { InstallHeaderButton } from "@/components/app/install";
 import { Button } from "@/components/ui/button";
-import { getViewer } from "@/lib/supabase/session";
+import { ProgressBar } from "@/components/progress/progress-bar";
+import { loadProgress } from "@/lib/gamification/load";
+import { getSession, getViewer } from "@/lib/supabase/session";
 
-// Top bar of the signed-in app. Guests get a "Create account" button and a
-// note that the week they see is sample data.
+// Top bar of the signed-in app: links, then the always-visible progress bar.
+// Guests get a "Create account" button and a note that the week they see is
+// sample data.
 export async function AppHeader() {
   await connection();
-  const viewer = await getViewer();
+  const [viewer, session] = await Promise.all([getViewer(), getSession()]);
+  const progress = session ? await loadProgress(session) : null;
 
   return (
     <header className="flex flex-col gap-2">
@@ -57,6 +61,7 @@ export async function AppHeader() {
           log is kept if you create an account; demo accounts are deleted after 7 days.
         </p>
       )}
+      {progress && <ProgressBar initial={progress} />}
     </header>
   );
 }

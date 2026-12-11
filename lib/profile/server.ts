@@ -81,14 +81,27 @@ export function calculatedFor(p: ProfileView): DailyTargets | null {
   });
 }
 
-/** Records today's weight; a second weigh-in on the same day replaces the first. */
-export async function saveWeighIn({ supabase, userId }: Session, localDate: string, weightKg: number) {
-  return supabase
+/**
+ * Records today's weight; a second weigh-in on the same day replaces the first.
+ * `created` is false for a replacement, which earns no more XP.
+ */
+export async function saveWeighIn(
+  { supabase, userId }: Session,
+  localDate: string,
+  weightKg: number,
+): Promise<{ error: { message: string } | null; created: boolean }> {
+  const { count } = await supabase
+    .from("weight_entries")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("local_date", localDate);
+  const { error } = await supabase
     .from("weight_entries")
     .upsert(
       { user_id: userId, local_date: localDate, weight_kg: weightKg, is_sample: false },
       { onConflict: "user_id,local_date" },
     );
+  return { error, created: !error && count === 0 };
 }
 
 export const targetColumns = (t: DailyTargets) => ({

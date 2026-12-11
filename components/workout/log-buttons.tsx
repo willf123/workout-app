@@ -4,6 +4,7 @@ import { CalendarPlus, Footprints, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { refreshProgress } from "@/lib/gamification/notify";
 import { createPastWorkout, deleteWorkout } from "@/app/(app)/workout/actions";
 import {
   AlertDialog,
@@ -61,6 +62,7 @@ export function LogButtons(props: Shared) {
                   setOpen(null);
                   toast.success("Cardio saved");
                   router.refresh();
+                  refreshProgress();
                 }}
               />
             )}

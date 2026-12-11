@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { refreshProgress } from "@/lib/gamification/notify";
 import { applyCalculatedTargets, saveSettings, type SettingsResult } from "@/app/(app)/settings/actions";
 import {
   ChoiceList,
@@ -142,6 +143,8 @@ export function SettingsForm({ initial }: { initial: SettingsInitial }) {
         setWeightTouched(false);
       }
       applyResult(result, "Settings saved");
+      // A new weigh-in earns XP.
+      if (result.ok && weightKg != null) refreshProgress();
     });
   }
 

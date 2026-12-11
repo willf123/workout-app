@@ -1,6 +1,7 @@
 "use server";
 
 import { sniffImageType, type ImageType } from "@/lib/ai/input";
+import { awardXp } from "@/lib/gamification/server";
 import { PHOTO_MAX_SAVE_BYTES } from "@/lib/image/fit";
 import { saveMealSchema } from "@/lib/meals/schema";
 import { isDiaryDate } from "@/lib/meals/dates";
@@ -117,6 +118,7 @@ export async function saveMeal(form: FormData): Promise<SaveMealResult> {
     return { ok: false, message: FAILED };
   }
 
+  await awardXp(session, { kind: "meal" });
   return { ok: true, mealId: row.id, localDate };
 }
 
@@ -156,6 +158,7 @@ export async function logFavorite(input: {
       message: error?.code === "P0002" ? "That favorite no longer exists." : "We couldn't log that favorite. Try again.",
     };
   }
+  await awardXp(session, { kind: "meal" });
   return { ok: true, mealId, localDate };
 }
 

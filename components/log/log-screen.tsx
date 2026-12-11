@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { refreshProgress } from "@/lib/gamification/notify";
 import {
   deleteFavorite,
   logFavorite,
@@ -255,6 +256,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
         return;
       }
       toast.success(`Saved to ${MEAL_LABELS[savedType].toLowerCase()}`);
+      refreshProgress();
       replacePhoto(null);
       setText("");
       setDictated(false);
@@ -288,6 +290,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
         return;
       }
       toast.success(`Logged ${fav.name}`);
+      refreshProgress();
       pending.current?.abort();
       replacePhoto(null);
       setText("");

@@ -3,6 +3,7 @@
 import { birthYearFor, calculateTargets, resolveTargets, type DailyTargets } from "@/lib/nutrition/tdee";
 import { formulaFor, settingsSchema } from "@/lib/profile/schema";
 import { calculatedFor, loadProfile, saveWeighIn, targetColumns } from "@/lib/profile/server";
+import { awardXp } from "@/lib/gamification/server";
 import { isEatbackPct } from "@/lib/nutrition/totals";
 import { getSession, SESSION_EXPIRED, userToday } from "@/lib/supabase/session";
 
@@ -42,8 +43,9 @@ export async function saveSettings(input: unknown): Promise<SettingsResult> {
   if (heightCm == null || weightKg == null) return { ok: false, error: "Enter your height and weight." };
 
   if (p.weightKg != null && p.weightKg !== current.weightKg) {
-    const { error } = await saveWeighIn(session, today, p.weightKg);
+    const { error, created } = await saveWeighIn(session, today, p.weightKg);
     if (error) return { ok: false, error: SAVE_FAILED };
+    if (created) await awardXp(session, { kind: "weigh_in" });
   }
 
   const calculated = calculateTargets({ formula, age: p.age, heightCm, weightKg, activity: p.activity, goal: p.goal });
