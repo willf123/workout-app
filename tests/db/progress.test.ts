@@ -17,7 +17,7 @@ afterAll(async () => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper client is untyped
 const session = () => ({ supabase: g.client as any, userId: g.userId });
 const row = async () =>
-  (await admin.from("progress").select("xp, total_events, today_day, today_count, goals_hit, streak, badges").eq("user_id", g.userId).single()).data;
+  (await admin.from("progress").select("xp, total_events, today_day, today_count, today_counts, goals_hit, streak, badges").eq("user_id", g.userId).single()).data;
 
 describe("awardXp", () => {
   it("adds a meal's XP and the first-of-day bonus, on the user's local day", async () => {
@@ -37,10 +37,22 @@ describe("awardXp", () => {
   it("doesn't lose XP when awards race", async () => {
     const now = new Date("2026-12-12T03:00:00Z");
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => awardXp(session(), { kind: "weigh_in" }, now)),
+      Array.from({ length: 5 }, () => awardXp(session(), { kind: "meal" }, now)),
     );
     expect(results.every((r) => r !== null)).toBe(true);
-    // 5 more events at +5 each on the same day; the third event of the day hit the goal.
-    expect(await row()).toMatchObject({ xp: 50, total_events: 6, today_count: 6, goals_hit: 1 });
+    // 5 more meals at +10 on the same day (6 is the daily limit); the third hit the goal.
+    expect(await row()).toMatchObject({
+      xp: 75,
+      total_events: 6,
+      today_count: 6,
+      today_counts: { meal: 6 },
+      goals_hit: 1,
+    });
+  });
+
+  it("stops paying past the daily limit", async () => {
+    const result = await awardXp(session(), { kind: "meal" }, new Date("2026-12-12T03:30:00Z"));
+    expect(result).toMatchObject({ gained: 0, reason: "daily-limit" });
+    expect(await row()).toMatchObject({ xp: 75, total_events: 7 });
   });
 });

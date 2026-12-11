@@ -1,3 +1,4 @@
+import { award, initialProgress, type Progress, type XpEvent } from "@/lib/gamification/engine";
 import { CATALOG } from "@/lib/exercise/catalog";
 import { computeCardio } from "@/lib/exercise/logging";
 import { strengthKcal } from "@/lib/exercise/session";
@@ -234,4 +235,33 @@ export function demoWeek(
 /** Birth year that makes the sample profile DEMO_AGE today. */
 export function demoBirthYear(today: string): number {
   return Number(today.slice(0, 4)) - DEMO_AGE;
+}
+
+/** When each sample event "happened", in local hours, for replaying the week. */
+const EVENT_HOUR = { breakfast: 8, lunch: 12.5, snack: 15.5, dinner: 19, weigh_in: 7.25, strength: 18, cardio: 7.5 } as const;
+
+/**
+ * The guest's progress, earned by replaying the sample week through the same
+ * engine as real logs, in order. The demo shows a live streak, a level and a
+ * few badges that match the diary. Today only has what has already happened.
+ */
+export function demoProgress(week: ReturnType<typeof demoWeek>): Progress {
+  type Timed = { day: string; hour: number; event: XpEvent };
+  const events: Timed[] = [
+    ...week.meals.map((m) => ({ day: m.local_date, hour: EVENT_HOUR[m.meal_type], event: { kind: "meal" } as const })),
+    ...week.weights.map((w) => ({ day: w.local_date, hour: EVENT_HOUR.weigh_in, event: { kind: "weigh_in" } as const })),
+    ...week.workouts.map((w) => ({
+      day: w.local_date,
+      hour: w.cardio ? EVENT_HOUR.cardio : EVENT_HOUR.strength,
+      event: { kind: "workout" } as const,
+    })),
+  ].sort((a, b) => a.day.localeCompare(b.day) || a.hour - b.hour);
+
+  let progress = initialProgress;
+  for (const { day, hour, event } of events) {
+    // Approximate instants (badges store when they unlocked); days and hours are what count.
+    const now = new Date(Date.parse(`${day}T00:00:00Z`) + hour * 3_600_000);
+    progress = award(progress, event, { now, today: day, hour }).next;
+  }
+  return progress;
 }

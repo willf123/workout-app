@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { localDateIn, localHourIn } from "@/lib/meals/time";
 import type { Database } from "@/lib/supabase/database.types";
-import { DEMO_PROFILE, demoBirthYear, demoWeek } from "@/supabase/seed/demo-week";
+import type { Progress } from "@/lib/gamification/engine";
+import { DEMO_PROFILE, demoBirthYear, demoProgress, demoWeek } from "@/supabase/seed/demo-week";
 
 // Fills a fresh guest's account with the sample profile and week. Runs with
 // the guest's own client, so RLS applies like any other write. Every seeded
@@ -14,7 +15,7 @@ export async function seedDemo(
   db: SupabaseClient<Database>,
   userId: string,
   { timezone, units, now = new Date() }: DemoOptions,
-): Promise<{ ok: true } | { ok: false; step: string; message: string }> {
+): Promise<{ ok: true; progress: Progress } | { ok: false; step: string; message: string }> {
   const today = localDateIn(timezone, now);
   const { meals, weights, workouts } = demoWeek(today, localHourIn(timezone, now), units);
 
@@ -109,5 +110,6 @@ export async function seedDemo(
     const { error } = await run();
     if (error) return { ok: false, step, message: error.message };
   }
-  return { ok: true };
+  // The caller writes this with the server's client: clients can't write progress.
+  return { ok: true, progress: demoProgress({ meals, weights, workouts }) };
 }

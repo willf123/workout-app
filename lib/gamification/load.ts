@@ -11,7 +11,7 @@ export async function loadProgress({ supabase, userId }: Session): Promise<Progr
     supabase
       .from("progress")
       .select(
-        "xp, total_events, last_xp_at, streak, best_streak, last_active_day, active_days, today_day, today_count, goals_hit, badges",
+        "xp, total_events, last_xp_at, streak, best_streak, last_active_day, active_days, today_day, today_count, today_counts, goals_hit, badges",
       )
       .eq("user_id", userId)
       .maybeSingle(),

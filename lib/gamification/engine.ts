@@ -14,6 +14,12 @@ export const STREAK_7_BONUS = 50;
 export const MIN_WORDS = 3;
 /** Chat only: the gap between two chat messages that both earn XP. */
 export const XP_COOLDOWN_MS = 20_000;
+/**
+ * Events of each kind that earn XP per day; more still save but earn nothing,
+ * so logging and deleting can't farm XP. Chat is held back by its cooldown and
+ * the daily chat cap instead.
+ */
+export const DAILY_XP_LIMIT: Record<EventKind, number | null> = { meal: 6, weigh_in: 1, workout: 3, chat: null };
 /** Events of any kind in one day that complete the daily goal. */
 export const DAILY_GOAL = 3;
 const ACTIVE_DAYS_KEPT = 60;
@@ -72,7 +78,8 @@ export type Progress = {
   lastActiveDay: string | null;
   /** Most recent last, capped at 60. */
   activeDays: string[];
-  today: { day: string | null; count: number };
+  /** Today's XP-earning events, in all and by kind. */
+  today: { day: string | null; count: number; counts: Partial<Record<EventKind, number>> };
   goalsHit: number;
   /** Badge id -> unlock time (ms). */
   badges: Partial<Record<BadgeId, number>>;
@@ -86,7 +93,7 @@ export const initialProgress: Progress = {
   bestStreak: 0,
   lastActiveDay: null,
   activeDays: [],
-  today: { day: null, count: 0 },
+  today: { day: null, count: 0, counts: {} },
   goalsHit: 0,
   badges: {},
 };
@@ -140,6 +147,11 @@ export function checkedInToday(p: Progress, today: string): boolean {
   return p.lastActiveDay === today;
 }
 
+/** XP-earning events of one kind so far today. */
+export function todayKindCount(p: Progress, kind: EventKind, today: string): number {
+  return p.today.day === today ? (p.today.counts[kind] ?? 0) : 0;
+}
+
 export function todayCount(p: Progress, today: string): number {
   return p.today.day === today ? p.today.count : 0;
 }
@@ -159,7 +171,7 @@ export function recentDays(p: Progress, today: string, n = 7) {
 export type AwardResult = {
   next: Progress;
   gained: number;
-  reason: "ok" | "too-short" | "cooldown";
+  reason: "ok" | "too-short" | "cooldown" | "daily-limit";
   levelUp: LevelInfo | null;
   newBadges: Badge[];
   goalCompleted: boolean;
@@ -171,7 +183,11 @@ export function wordCount(text: string): number {
 
 export function award(prev: Progress, event: XpEvent, clock: Clock): AwardResult {
   const { now, today, hour } = clock;
-  const next: Progress = { ...prev, badges: { ...prev.badges }, today: { ...prev.today } };
+  const next: Progress = {
+    ...prev,
+    badges: { ...prev.badges },
+    today: { ...prev.today, counts: { ...prev.today.counts } },
+  };
   next.totalEvents += 1;
 
   const unlock = (id: BadgeId) => {
@@ -185,10 +201,13 @@ export function award(prev: Progress, event: XpEvent, clock: Clock): AwardResult
   const onCooldown =
     chat !== null && prev.lastChatXpAt !== null && now.getTime() - prev.lastChatXpAt < XP_COOLDOWN_MS;
 
+  const limit = DAILY_XP_LIMIT[event.kind];
+  const overLimit = limit !== null && todayKindCount(prev, event.kind, today) >= limit;
+
   let gained = 0;
   let goalCompleted = false;
 
-  if (!tooShort && !onCooldown) {
+  if (!tooShort && !onCooldown && !overLimit) {
     gained = EVENT_XP[event.kind];
 
     if (prev.lastActiveDay !== today) {
@@ -201,8 +220,9 @@ export function award(prev: Progress, event: XpEvent, clock: Clock): AwardResult
       if (next.streak % 7 === 0) gained += STREAK_7_BONUS;
     }
 
-    if (next.today.day !== today) next.today = { day: today, count: 0 };
+    if (next.today.day !== today) next.today = { day: today, count: 0, counts: {} };
     next.today.count += 1;
+    next.today.counts[event.kind] = (next.today.counts[event.kind] ?? 0) + 1;
     if (next.today.count === DAILY_GOAL) {
       goalCompleted = true;
       next.goalsHit += 1;
@@ -225,7 +245,7 @@ export function award(prev: Progress, event: XpEvent, clock: Clock): AwardResult
   return {
     next,
     gained,
-    reason: tooShort ? "too-short" : onCooldown ? "cooldown" : "ok",
+    reason: tooShort ? "too-short" : onCooldown ? "cooldown" : overLimit ? "daily-limit" : "ok",
     levelUp: after.level > before.level ? after : null,
     newBadges: BADGES.filter((b) => next.badges[b.id] && !prev.badges[b.id]),
     goalCompleted,
@@ -256,6 +276,7 @@ export type ProgressRow = {
   active_days: string[];
   today_day: string | null;
   today_count: number;
+  today_counts: unknown;
   goals_hit: number;
   badges: unknown;
 };
@@ -277,7 +298,7 @@ export function fromRow(row: ProgressRow): Progress {
     bestStreak: row.best_streak,
     lastActiveDay: row.last_active_day,
     activeDays: row.active_days ?? [],
-    today: { day: row.today_day, count: row.today_count },
+    today: { day: row.today_day, count: row.today_count, counts: readCounts(row.today_counts) },
     goalsHit: row.goals_hit,
     badges,
   };
@@ -294,9 +315,22 @@ export function toRow(p: Progress): ProgressRow {
     active_days: p.activeDays,
     today_day: p.today.day,
     today_count: p.today.count,
+    today_counts: p.today.counts,
     goals_hit: p.goalsHit,
     badges: p.badges,
   };
+}
+
+const KINDS = new Set<string>(Object.keys(EVENT_XP));
+
+function readCounts(raw: unknown): Progress["today"]["counts"] {
+  const counts: Progress["today"]["counts"] = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [kind, n] of Object.entries(raw as Record<string, unknown>)) {
+      if (KINDS.has(kind) && typeof n === "number" && n >= 0) counts[kind as EventKind] = n;
+    }
+  }
+  return counts;
 }
 
 function toRoman(n: number): string {

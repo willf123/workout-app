@@ -2,6 +2,7 @@
 
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
+import { writeDemoProgress } from "@/lib/demo/progress";
 import { seedDemo } from "@/lib/demo/seed";
 import { FALLBACK_TIMEZONE, isValidTimeZone } from "@/lib/meals/time";
 import type { Database } from "@/lib/supabase/database.types";
@@ -50,6 +51,7 @@ export async function startDemo(input: { timezone?: unknown; units?: unknown }):
     await supabase.auth.signOut();
     return { ok: false, message: "We couldn't set up the demo. Try again." };
   }
+  await writeDemoProgress(data.user.id, seeded.progress);
 
   redirect("/diary");
 }

@@ -349,6 +349,7 @@ export type Database = {
           last_xp_at: string | null
           streak: number
           today_count: number
+          today_counts: NonNullable<Json>
           today_day: string | null
           total_events: number
           updated_at: string
@@ -365,6 +366,7 @@ export type Database = {
           last_xp_at?: string | null
           streak?: number
           today_count?: number
+          today_counts?: NonNullable<Json>
           today_day?: string | null
           total_events?: number
           updated_at?: string
@@ -380,6 +382,7 @@ export type Database = {
           last_xp_at?: string | null
           streak?: number
           today_count?: number
+          today_counts?: NonNullable<Json>
           today_day?: string | null
           total_events?: number
           updated_at?: string

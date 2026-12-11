@@ -3,6 +3,7 @@ import {
   award,
   currentStreak,
   DAILY_GOAL,
+  DAILY_XP_LIMIT,
   EVENT_XP,
   FIRST_CHECKIN_BONUS,
   fromRow,
@@ -78,6 +79,28 @@ describe("XP per event", () => {
     expect(r.next.streak).toBe(0);
     expect(r.next.today.count).toBe(0);
     expect(r.next.totalEvents).toBe(1);
+  });
+});
+
+describe("daily XP limits", () => {
+  it("stops paying for meals, weigh-ins and workouts past the day's limit", () => {
+    const meals = run(Array.from({ length: DAILY_XP_LIMIT.meal! + 2 }, () => [meal, at()] as [XpEvent, Clock]));
+    expect(meals.gains.slice(-2)).toEqual([0, 0]);
+    expect(meals.p.today.counts.meal).toBe(DAILY_XP_LIMIT.meal);
+    expect(meals.p.today.count).toBe(DAILY_XP_LIMIT.meal);
+    expect(award(meals.p, meal, at()).reason).toBe("daily-limit");
+
+    // Other kinds still earn, and the limit resets the next day.
+    expect(award(meals.p, workout, at()).gained).toBe(EVENT_XP.workout);
+    expect(award(meals.p, meal, at(addDays(DAY, 1))).gained).toBe(EVENT_XP.meal + FIRST_CHECKIN_BONUS + 0);
+
+    const weighIns = run([
+      [weighIn, at()],
+      [weighIn, at()],
+    ]);
+    expect(weighIns.gains[1]).toBe(0);
+    const workouts = run(Array.from({ length: 4 }, () => [workout, at()] as [XpEvent, Clock]));
+    expect(workouts.gains[3]).toBe(0);
   });
 });
 

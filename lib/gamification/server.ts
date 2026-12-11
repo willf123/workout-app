@@ -10,7 +10,7 @@ import { award, fromRow, toRow, type AwardResult, type ProgressRow, type XpEvent
 // save has succeeded; a failure here is logged and never fails the save.
 
 const COLUMNS =
-  "xp, total_events, last_xp_at, streak, best_streak, last_active_day, active_days, today_day, today_count, goals_hit, badges";
+  "xp, total_events, last_xp_at, streak, best_streak, last_active_day, active_days, today_day, today_count, today_counts, goals_hit, badges";
 const ATTEMPTS = 4;
 
 export async function awardXp(session: Session, event: XpEvent, now = new Date()): Promise<AwardResult | null> {
@@ -38,7 +38,11 @@ export async function awardXp(session: Session, event: XpEvent, now = new Date()
       // award makes this update match no row, and we start over from its result.
       const { data: updated, error: updateError } = await admin
         .from("progress")
-        .update({ ...next, badges: next.badges as { [key: string]: Json } })
+        .update({
+          ...next,
+          badges: next.badges as { [key: string]: Json },
+          today_counts: next.today_counts as { [key: string]: Json },
+        })
         .eq("user_id", session.userId)
         .eq("total_events", row.total_events)
         .select("user_id");

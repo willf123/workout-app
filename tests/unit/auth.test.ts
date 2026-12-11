@@ -5,7 +5,8 @@ import { hoursBefore, isCronAuthorized } from "@/lib/cron/auth";
 import { isValidTimeZone } from "@/lib/meals/time";
 import { liftFromKg } from "@/lib/exercise/units";
 import { sumItems } from "@/lib/nutrition/totals";
-import { DEMO_DAYS, DEMO_PROFILE, demoBirthYear, demoWeek } from "@/supabase/seed/demo-week";
+import { currentStreak, levelInfo } from "@/lib/gamification/engine";
+import { DEMO_DAYS, DEMO_PROFILE, demoBirthYear, demoProgress, demoWeek } from "@/supabase/seed/demo-week";
 
 const out: Viewer = { signedIn: false };
 const guest: Viewer = { signedIn: true, isAnonymous: true, onboarded: true };
@@ -161,6 +162,22 @@ describe("demo week", () => {
     expect(liftFromKg(imperial, "imperial")).toBe(110);
     expect(run.kcal_burned).toBeGreaterThan(280);
     expect(run.kcal_burned).toBeLessThan(360);
+  });
+
+  it("earns progress from the sample week: a 7-day streak, a level and badges", () => {
+    const week = demoWeek("2026-12-10", 14);
+    const p = demoProgress(week);
+    expect(currentStreak(p, "2026-12-10")).toBe(7);
+    expect(p.activeDays).toHaveLength(7);
+    expect(p.today.day).toBe("2026-12-10");
+    expect(p.today.counts).toEqual({ weigh_in: 1, meal: 2, workout: 1 });
+    expect(p.totalEvents).toBe(week.meals.length + week.weights.length + week.workouts.length);
+    expect(levelInfo(p.xp).level).toBeGreaterThan(3);
+    expect(Object.keys(p.badges).sort()).toEqual(
+      ["first-bite", "first-rep", "on-a-roll", "on-the-scale", "warm-up", "week-strong"].sort(),
+    );
+    // Early in the morning, today has only the weigh-in.
+    expect(demoProgress(demoWeek("2026-12-10", 5.5)).today.counts).toEqual({ weigh_in: 1 });
   });
 
   it("is deterministic and sets a sensible age", () => {

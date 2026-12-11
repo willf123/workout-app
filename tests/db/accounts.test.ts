@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { writeDemoProgress } from "@/lib/demo/progress";
 import { seedDemo } from "@/lib/demo/seed";
 import { DEMO_PROFILE } from "@/supabase/seed/demo-week";
 import { admin, deleteGuest, newGuest, type Guest } from "./helpers";
@@ -34,7 +35,7 @@ describe("demo seed", () => {
     const now = new Date("2026-12-10T20:00:00Z"); // 3 pm in New York
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper client is untyped
     const result = await seedDemo(g.client as any, g.userId, { timezone: "America/New_York", units: "imperial", now });
-    expect(result).toEqual({ ok: true });
+    expect(result.ok).toBe(true);
 
     const { data: profile } = await admin
       .from("profiles")
@@ -72,7 +73,8 @@ describe("converting a guest", () => {
   beforeAll(async () => {
     g = await guest();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper client is untyped
-    await seedDemo(g.client as any, g.userId, { timezone: "UTC", units: "metric" });
+    const seeded = await seedDemo(g.client as any, g.userId, { timezone: "UTC", units: "metric" });
+    if (seeded.ok) await writeDemoProgress(g.userId, seeded.progress);
     const { data } = await g.client
       .from("meals")
       .insert({ local_date: new Date().toISOString().slice(0, 10), meal_type: "snack", source: "manual" })
@@ -103,6 +105,10 @@ describe("converting a guest", () => {
     expect(sets).toEqual([]);
     const { data: own } = await admin.from("meals").select("id").eq("user_id", g.userId);
     expect(own).toEqual([{ id: ownMealId }]);
+
+    // The sample week's progress goes with it.
+    const { data: progress } = await admin.from("progress").select("xp, streak, badges").eq("user_id", g.userId).single();
+    expect(progress).toEqual({ xp: 0, streak: 0, badges: {} });
   });
 });
 
