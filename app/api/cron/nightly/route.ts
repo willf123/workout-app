@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { GUEST_TTL_DAYS, hoursBefore, isCronAuthorized, WORKOUT_AUTO_CLOSE_HOURS } from "@/lib/cron/auth";
+import { GUEST_TTL_DAYS, hoursBefore, isCronAuthorized } from "@/lib/cron/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 
 // Nightly Vercel Cron (vercel.json). Vercel sends "Authorization: Bearer
@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 //  1. Deletes guests that never converted, GUEST_TTL_DAYS after they started.
 //     Photos go first through the Storage API (deleting the user cascades
 //     their rows but leaves files behind), then the auth user.
-//  2. Closes workouts still active after WORKOUT_AUTO_CLOSE_HOURS.
+//  2. Closes workouts still active after 12 hours.
 // Each run handles a bounded batch; anything left waits for the next night.
 
 export const maxDuration = 60;
@@ -62,26 +62,11 @@ export async function GET(request: NextRequest) {
   }
 
   // ------------------------------------------------------- forgotten workouts
-  // Closed at the cutoff time, with no duration, so no calories are invented
-  // for a session the user forgot to finish.
-  const { data: stale, error: workoutError } = await admin
-    .from("workouts")
-    .select("id, started_at")
-    .eq("status", "active")
-    .lt("started_at", hoursBefore(now, WORKOUT_AUTO_CLOSE_HOURS))
-    .limit(500);
-  if (workoutError) console.error("[cron] couldn't list workouts", workoutError.message);
-
-  for (const w of stale ?? []) {
-    const endedAt = new Date(new Date(w.started_at).getTime() + WORKOUT_AUTO_CLOSE_HOURS * 3_600_000).toISOString();
-    const { error } = await admin
-      .from("workouts")
-      .update({ status: "done", ended_at: endedAt })
-      .eq("id", w.id)
-      .eq("status", "active");
-    if (error) console.error("[cron] couldn't close workout", w.id, error.message);
-    else report.workoutsClosed++;
-  }
+  // auto_close_workouts() (migration 20261211000200) ends each one at its last
+  // completed set; the Workout tab runs the same function for its user.
+  const { data: closed, error: workoutError } = await admin.rpc("auto_close_workouts");
+  if (workoutError) console.error("[cron] couldn't close workouts", workoutError.message);
+  else report.workoutsClosed = closed ?? 0;
 
   console.log("[cron] nightly", JSON.stringify(report));
   return NextResponse.json(report);

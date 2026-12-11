@@ -27,7 +27,7 @@ New project in `C:\Users\willf\WORKOUT-APP`; it started out as CALORIE-COUNTER. 
 - **Exercise tracker** (added 2026-12-04).
   - *Picking exercises:* about 80 built-in exercises, searchable by muscle group or type. Users can add custom exercises.
   - *Strength:* each set records reps and weight. Tonnage is calculated per exercise and per session.
-  - *Cardio:* records time plus distance or speed (whichever is missing is calculated from the other two). Calories burned come from the MET formula and can be overridden.
+  - *Cardio:* records time plus distance or speed (whichever is missing is calculated from the other two). Activities with no distance (elliptical, stair climber, jump rope, HIIT, yoga…) record time only and use their fixed MET. Calories burned come from the MET formula and can be overridden.
   - *Logging:* a live workout with a timer, where the last session's weights pre-fill and sets are ticked off as you go. Or log a finished workout after the fact.
   - *Daily budget:* the diary shows Goal − Food + Exercise = Remaining. The share of exercise calories that counts is a setting: 0%, 50% (default) or 100%.
 - **Gamification** (from fitness-coach): XP, levels, streaks, a daily goal and badges, stored in Supabase per user. Logging a meal, a weigh-in or a finished workout earns XP, and so does a chat check-in.
@@ -41,7 +41,7 @@ New project in `C:\Users\willf\WORKOUT-APP`; it started out as CALORIE-COUNTER. 
 4. *AI failure* (timeout, unreadable or non-food photo, cap hit): show the error message and the manual form, with favorites below it.
 5. *Coach:* Coach tab → ask "what should I eat for dinner?" → the server adds today's totals and targets plus the last 10 turns from the database → Gemini replies in markdown → the user earns XP, which can move the streak, unlock a badge or level up. If chat fails or the cap is hit, a message appears in the chat; the rest of the app keeps working.
 6. *Strength workout:* Workout tab → Start → timer runs → add an exercise from the searchable list → its sets pre-fill from last time → edit reps and weight and tick each set → the screen shows tonnage per exercise and the session total → Finish → duration and kcal burned are calculated → the diary's Remaining number updates.
-7. *Cardio:* choose a cardio type (run, walk, bike, row …) → enter time plus distance or speed → see the calculated burn, which can be overridden → save.
+7. *Cardio:* choose a cardio type (run, walk, bike, row …) → enter time plus distance or speed (time only for activities without distance) → see the calculated burn, which can be overridden → save.
 8. *XP everywhere:* saving a meal or a weigh-in, or chatting, awards XP on the server. The progress bar is always visible (barbell plus goal ring).
 
 **Data model** (Supabase Postgres, with RLS on every table so a user can only access rows where `user_id = auth.uid()`. **Exception:** `progress` and `ai_usage` are SELECT-only for clients. Only server code writes them, using the service role or `security definer` functions whose EXECUTE is revoked from `anon` and `authenticated`. That way XP and caps can't be changed through the Supabase API.)

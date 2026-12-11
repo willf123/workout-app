@@ -15,9 +15,6 @@ export function isCronAuthorized(header: string | null, secret: string | undefin
 
 /** Guests older than this many days are deleted by the nightly job. */
 export const GUEST_TTL_DAYS = 7;
-/** Workouts still active after this many hours are closed by the nightly job. */
-export const WORKOUT_AUTO_CLOSE_HOURS = 12;
-
 /** The ISO timestamp `hours` before `now`. */
 export function hoursBefore(now: Date, hours: number): string {
   return new Date(now.getTime() - hours * 3_600_000).toISOString();

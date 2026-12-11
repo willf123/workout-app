@@ -420,6 +420,7 @@ export type Database = {
         Row: {
           created_at: string
           done: boolean
+          done_at: string | null
           exercise_id: string
           id: string
           position: number
@@ -433,6 +434,7 @@ export type Database = {
         Insert: {
           created_at?: string
           done?: boolean
+          done_at?: string | null
           exercise_id: string
           id?: string
           position: number
@@ -445,6 +447,7 @@ export type Database = {
         Update: {
           created_at?: string
           done?: boolean
+          done_at?: string | null
           exercise_id?: string
           id?: string
           position?: number
@@ -522,6 +525,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      auto_close_workouts: { Args: Record<PropertyKey, never>; Returns: number }
       increment_ai_usage: {
         Args: {
           p_cap: number

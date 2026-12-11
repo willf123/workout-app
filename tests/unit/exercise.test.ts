@@ -12,6 +12,19 @@ import {
   nameTaken,
   toExercise,
 } from "@/lib/exercise/library";
+import {
+  durationMinutes,
+  formatElapsed,
+  groupSets,
+  nextSet,
+  parseAmount,
+  prefillRows,
+  renumber,
+  sessionSetSchema,
+  type SessionSet,
+  strengthKcal,
+  syncSchema,
+} from "@/lib/exercise/session";
 import { lbToKg } from "@/lib/units";
 
 const byName = (name: string) => {
@@ -301,5 +314,70 @@ describe("exercise library", () => {
   it("treats names as taken case-insensitively, built-ins included", () => {
     expect(nameTaken(list, " bench PRESS ")).toBe(true);
     expect(nameTaken(list, "Bench press 2")).toBe(false);
+  });
+});
+
+describe("live session helpers", () => {
+  const set = (id: string, exercise_id: string, position: number, set_no: number, extra: Partial<SessionSet> = {}): SessionSet => ({
+    id, exercise_id, position, set_no, reps: 5, weight_kg: 100, done: false, ...extra,
+  });
+
+  it("prefills from last session, not ticked, or one empty set the first time", () => {
+    expect(prefillRows([{ reps: 8, weight_kg: 60 }, { reps: 6, weight_kg: 65 }])).toEqual([
+      { reps: 8, weight_kg: 60 },
+      { reps: 6, weight_kg: 65 },
+    ]);
+    expect(prefillRows([])).toEqual([{ reps: 0, weight_kg: 0 }]);
+    expect(prefillRows(Array.from({ length: 50 }, () => ({ reps: 1, weight_kg: 1 })))).toHaveLength(30);
+  });
+
+  it("a new set copies the previous one", () => {
+    expect(nextSet({ reps: 10, weight_kg: 42.5 })).toEqual({ reps: 10, weight_kg: 42.5 });
+    expect(nextSet(undefined)).toEqual({ reps: 0, weight_kg: 0 });
+  });
+
+  it("groups sets by exercise in session order", () => {
+    const groups = groupSets([set("1", "b", 1, 2), set("2", "a", 0, 1), set("3", "b", 1, 1)]);
+    expect(groups.map((g) => g.exerciseId)).toEqual(["a", "b"]);
+    expect(groups[1].sets.map((s) => s.id)).toEqual(["3", "1"]);
+  });
+
+  it("renumbers after a delete and returns only changed rows", () => {
+    const changed = renumber([set("1", "a", 0, 1), set("3", "a", 0, 3), set("4", "a", 0, 4)]);
+    expect(changed.map((s) => [s.id, s.set_no])).toEqual([["3", 2], ["4", 3]]);
+  });
+
+  it("measures duration in minutes, capped at 24 hours", () => {
+    expect(durationMinutes("2026-12-11T10:00:00Z", "2026-12-11T10:45:30Z")).toBe(45.5);
+    expect(durationMinutes("2026-12-11T10:00:00Z", "2026-12-11T09:00:00Z")).toBe(0);
+    expect(durationMinutes("2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z")).toBe(1440);
+  });
+
+  it("formats the timer", () => {
+    expect(formatElapsed(307_000)).toBe("5:07");
+    expect(formatElapsed(3_723_000)).toBe("1:02:03");
+    expect(formatElapsed(-5)).toBe("0:00");
+  });
+
+  it("estimates strength kcal at MET 5.0", () => {
+    expect(strengthKcal(80, 60)).toBe(400);
+    expect(strengthKcal(null, 60)).toBe(0);
+  });
+
+  it("parses typed amounts", () => {
+    expect(parseAmount("")).toBe(0);
+    expect(parseAmount("102,5")).toBe(102.5);
+    expect(parseAmount("8", { integer: true })).toBe(8);
+    expect(parseAmount("8.5", { integer: true })).toBeNull();
+    expect(parseAmount("-1")).toBeNull();
+    expect(parseAmount("abc")).toBeNull();
+  });
+
+  it("validates synced sets", () => {
+    const ok = { id: crypto.randomUUID(), exercise_id: crypto.randomUUID(), position: 0, set_no: 1, reps: 5, weight_kg: 100, done: true };
+    expect(syncSchema.safeParse({ workoutId: crypto.randomUUID(), upserts: [ok], deletes: [] }).success).toBe(true);
+    expect(syncSchema.safeParse({ workoutId: "x", upserts: [], deletes: [] }).success).toBe(false);
+    expect(sessionSetSchema.safeParse({ ...ok, reps: 2.5 }).success).toBe(false);
+    expect(sessionSetSchema.safeParse({ ...ok, weight_kg: 5000 }).success).toBe(false);
   });
 });

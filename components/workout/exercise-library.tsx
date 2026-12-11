@@ -22,7 +22,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { CUSTOM_CARDIO_METS, MUSCLE_GROUPS, MUSCLE_LABELS, type MuscleGroup } from "@/lib/exercise/catalog";
+import {
+  CUSTOM_CARDIO_METS,
+  MUSCLE_GROUPS,
+  MUSCLE_LABELS,
+  type ExerciseKind,
+  type MuscleGroup,
+} from "@/lib/exercise/catalog";
 import {
   CUSTOM_NAME_MAX,
   FILTERS,
@@ -40,18 +46,27 @@ import { cn } from "@/lib/utils";
 export function ExerciseLibrary({
   initial,
   onPick,
+  only,
 }: {
   initial: Exercise[];
   onPick?: (exercise: Exercise) => void;
+  /** Limit the list (and new exercises) to one kind, e.g. strength in a lifting session. */
+  only?: ExerciseKind;
 }) {
-  const [exercises, setExercises] = useState(initial);
+  const [all, setExercises] = useState(initial);
+  const exercises = useMemo(() => (only ? all.filter((e) => e.kind === only) : all), [all, only]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ExerciseFilter>("all");
   const [creating, setCreating] = useState<string | null>(null);
   const searchId = useId();
 
   const groups = useMemo(() => groupExercises(exercises, query, filter), [exercises, query, filter]);
-  const visibleFilters = FILTERS.filter((f) => f.value !== "mine" || exercises.some((e) => e.custom));
+  const visibleFilters = FILTERS.filter((f) => {
+    if (f.value === "mine") return exercises.some((e) => e.custom);
+    if (only === "strength") return f.value !== "cardio";
+    if (only === "cardio") return f.value === "all" || f.value === "cardio";
+    return true;
+  });
 
   function added(exercise: Exercise) {
     setExercises((list) => [...list, exercise]);
@@ -63,7 +78,7 @@ export function ExerciseLibrary({
   }
 
   function removed(id: string) {
-    const next = exercises.filter((e) => e.id !== id);
+    const next = all.filter((e) => e.id !== id);
     setExercises(next);
     if (filter === "mine" && !next.some((e) => e.custom)) setFilter("all");
   }
@@ -134,7 +149,9 @@ export function ExerciseLibrary({
             <SheetTitle>New exercise</SheetTitle>
             <SheetDescription>Only you can see exercises you create.</SheetDescription>
           </SheetHeader>
-          {creating != null && <NewExerciseForm key={creating} initialName={creating} onCreated={added} />}
+          {creating != null && (
+            <NewExerciseForm key={creating} initialName={creating} onCreated={added} only={only} />
+          )}
         </SheetContent>
       </Sheet>
     </section>
@@ -220,9 +237,17 @@ function ExerciseRow({
 type Kind = "strength" | "cardio";
 type Intensity = (typeof CUSTOM_CARDIO_METS)[number]["label"];
 
-function NewExerciseForm({ initialName, onCreated }: { initialName: string; onCreated: (e: Exercise) => void }) {
+function NewExerciseForm({
+  initialName,
+  onCreated,
+  only,
+}: {
+  initialName: string;
+  onCreated: (e: Exercise) => void;
+  only?: ExerciseKind;
+}) {
   const [name, setName] = useState(initialName.slice(0, CUSTOM_NAME_MAX));
-  const [kind, setKind] = useState<Kind>("strength");
+  const [kind, setKind] = useState<Kind>(only ?? "strength");
   const [muscle, setMuscle] = useState<MuscleGroup | null>(null);
   const [intensity, setIntensity] = useState<Intensity | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -261,19 +286,21 @@ function NewExerciseForm({ initialName, onCreated }: { initialName: string; onCr
           required
         />
       </div>
-      <ChoiceList<Kind>
-        legend="Type"
-        name="kind"
-        value={kind}
-        onChange={(v) => {
-          setKind(v);
-          setError(null);
-        }}
-        options={[
-          { value: "strength", label: "Strength", hint: "Sets of reps and weight" },
-          { value: "cardio", label: "Cardio", hint: "Time, plus distance where it applies" },
-        ]}
-      />
+      {!only && (
+        <ChoiceList<Kind>
+          legend="Type"
+          name="kind"
+          value={kind}
+          onChange={(v) => {
+            setKind(v);
+            setError(null);
+          }}
+          options={[
+            { value: "strength", label: "Strength", hint: "Sets of reps and weight" },
+            { value: "cardio", label: "Cardio", hint: "Time, plus distance where it applies" },
+          ]}
+        />
+      )}
       {kind === "strength" ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">Muscle group</legend>
