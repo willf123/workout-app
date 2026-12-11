@@ -1,4 +1,4 @@
-import { Dumbbell, Play } from "lucide-react";
+import { ChevronRight, Dumbbell, Footprints, Play } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ExerciseLibrary } from "@/components/workout/exercise-library";
+import { LogButtons } from "@/components/workout/log-buttons";
 import { StartedAgo } from "@/components/workout/started-ago";
 import { formatMass, formatMinutes } from "@/lib/exercise/format";
+import { distanceUnit, fromKm } from "@/lib/exercise/units";
 import { loadExercises } from "@/lib/exercise/server";
 import { autoCloseWorkouts, loadActiveWorkoutId, loadRecentWorkouts, loadWorkout } from "@/lib/exercise/workouts";
 import { dayLabel } from "@/lib/meals/dates";
@@ -83,6 +85,9 @@ async function Workout({ startFailed }: { startFailed: Promise<boolean> }) {
           </Button>
         </form>
       )}
+      {exercises && (
+        <LogButtons exercises={exercises} units={units} weightKg={profile?.weightKg ?? null} today={today} />
+      )}
 
       {recent.length > 0 && (
         <section className="flex flex-col gap-2" aria-labelledby="recent-heading">
@@ -91,16 +96,33 @@ async function Workout({ startFailed }: { startFailed: Promise<boolean> }) {
           </h2>
           <ul className="divide-y rounded-lg border">
             {recent.map((w) => (
-              <li key={w.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                <Dumbbell className="size-4 shrink-0 text-muted-foreground" />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-medium">{dayLabel(w.localDate, today)}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {formatMinutes(w.durationMin)} · {w.exercises} {w.exercises === 1 ? "exercise" : "exercises"} ·{" "}
-                    {formatMass(w.tonnageKg, units)}
+              <li key={w.id}>
+                <Link
+                  href={`/workout/${w.id}`}
+                  className="flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+                >
+                  {w.cardio ? (
+                    <Footprints className="size-4 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <Dumbbell className="size-4 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-medium">
+                      {dayLabel(w.localDate, today)}
+                      {w.cardio && ` · ${w.cardio.name}`}
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {formatMinutes(w.durationMin)} ·{" "}
+                      {w.cardio
+                        ? w.cardio.distanceKm != null
+                          ? `${fromKm(w.cardio.distanceKm, units)} ${distanceUnit(units)}`
+                          : "cardio"
+                        : `${plural(w.exercises, "exercise")} · ${formatMass(w.tonnageKg, units)}`}
+                    </span>
                   </span>
-                </span>
-                {w.kcal != null && <span className="text-xs tabular-nums text-muted-foreground">{Math.round(w.kcal)} kcal</span>}
+                  {w.kcal > 0 && <span className="text-xs tabular-nums text-muted-foreground">{w.kcal} kcal</span>}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </Link>
               </li>
             ))}
           </ul>

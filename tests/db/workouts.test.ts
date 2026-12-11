@@ -124,3 +124,24 @@ describe("auto_close_workouts", () => {
     expect(Math.abs(Number(data!.kcal_burned) - expected)).toBeLessThanOrEqual(1);
   });
 });
+
+describe("cardio_entries", () => {
+  it("accepts duration alone or distance + speed, and refuses anything less", async () => {
+    // A finished workout (A still has an active one from the tests above).
+    const { data: w, error } = await a.client
+      .from("workouts")
+      .insert({ local_date: today, started_at: hoursAgo(1), ended_at: new Date().toISOString(), status: "done" })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    const id = w!.id as string;
+    const { data: ex } = await admin.from("exercises").select("id").is("user_id", null).eq("name", "Elliptical").single();
+    const row = (extra: Record<string, number>) => ({ workout_id: id, exercise_id: ex!.id, ...extra });
+
+    expect((await a.client.from("cardio_entries").insert(row({ duration_min: 30 }))).error).toBeNull();
+    expect((await a.client.from("cardio_entries").insert(row({ distance_km: 5, speed_kmh: 10 }))).error).toBeNull();
+    const onlyDistance = await a.client.from("cardio_entries").insert(row({ distance_km: 5 }));
+    expect(onlyDistance.error?.code).toBe("23514");
+    await a.client.from("workouts").delete().eq("id", id);
+  });
+});

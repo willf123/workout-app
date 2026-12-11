@@ -25,6 +25,14 @@ import {
   strengthKcal,
   syncSchema,
 } from "@/lib/exercise/session";
+import {
+  cardioSchema,
+  computeCardio,
+  loggedTimes,
+  pastWorkoutSchema,
+  workoutDetailsSchema,
+  workoutKcal,
+} from "@/lib/exercise/logging";
 import { lbToKg } from "@/lib/units";
 
 const byName = (name: string) => {
@@ -379,5 +387,62 @@ describe("live session helpers", () => {
     expect(syncSchema.safeParse({ workoutId: "x", upserts: [], deletes: [] }).success).toBe(false);
     expect(sessionSetSchema.safeParse({ ...ok, reps: 2.5 }).success).toBe(false);
     expect(sessionSetSchema.safeParse({ ...ok, weight_kg: 5000 }).success).toBe(false);
+  });
+});
+
+describe("logging after the fact and cardio", () => {
+  const running = byName("Running");
+  const elliptical = byName("Elliptical");
+
+  it("solves speed from distance and uses that speed's MET", () => {
+    // 5 km in 30 min = 10 km/h.
+    const r = computeCardio(running, { durationMin: 30, distanceKm: 5, speedKmh: null }, 80)!;
+    expect(r.speedKmh).toBe(10);
+    expect(r.met).toBe(cardioMet(running, 10));
+    expect(r.kcal).toBe(kcalBurned(r.met, 80, 30));
+  });
+
+  it("solves distance from speed", () => {
+    const r = computeCardio(running, { durationMin: 45, distanceKm: null, speedKmh: 8 }, 80)!;
+    expect(r.distanceKm).toBe(6);
+  });
+
+  it("duration alone uses the exercise's own MET", () => {
+    const r = computeCardio(elliptical, { durationMin: 40, distanceKm: null, speedKmh: null }, 70)!;
+    expect(r).toMatchObject({ distanceKm: null, speedKmh: null, met: 5.0, kcal: Math.round(5 * 70 * (40 / 60)) });
+  });
+
+  it("refuses solved values the table can't store", () => {
+    expect(computeCardio(running, { durationMin: 1, distanceKm: 900, speedKmh: null }, 80)).toBeNull();
+  });
+
+  it("is 0 kcal without a weight", () => {
+    expect(computeCardio(running, { durationMin: 30, distanceKm: 5, speedKmh: null }, null)!.kcal).toBe(0);
+  });
+
+  it("totals a workout's calories, overrides first", () => {
+    expect(workoutKcal({ kcal_burned: 200, kcal_override: null })).toBe(200);
+    expect(workoutKcal({ kcal_burned: 200, kcal_override: 250 })).toBe(250);
+    expect(
+      workoutKcal({ kcal_burned: null, kcal_override: null }, [
+        { kcal_burned: 300, kcal_override: null },
+        { kcal_burned: 100, kcal_override: 120 },
+      ]),
+    ).toBe(420);
+  });
+
+  it("gives a logged workout consistent times", () => {
+    const now = new Date("2026-12-11T12:00:00Z");
+    expect(loggedTimes(45, now)).toEqual({ startedAt: "2026-12-11T11:15:00.000Z", endedAt: "2026-12-11T12:00:00.000Z" });
+  });
+
+  it("validates the forms", () => {
+    const id = crypto.randomUUID();
+    const ok = { workoutId: null, exerciseId: id, localDate: "2026-12-11", durationMin: 30, distanceKm: 5, speedKmh: null, kcalOverride: null };
+    expect(cardioSchema.safeParse(ok).success).toBe(true);
+    expect(cardioSchema.safeParse({ ...ok, durationMin: 0 }).success).toBe(false);
+    expect(cardioSchema.safeParse({ ...ok, speedKmh: 120 }).success).toBe(false);
+    expect(pastWorkoutSchema.safeParse({ localDate: "11/12/2026", durationMin: 30 }).success).toBe(false);
+    expect(workoutDetailsSchema.safeParse({ workoutId: id, localDate: "2026-12-10", durationMin: 60, kcalOverride: 300 }).success).toBe(true);
   });
 });

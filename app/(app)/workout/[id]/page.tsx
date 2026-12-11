@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CardioEditor } from "@/components/workout/log-buttons";
 import { SessionEditor } from "@/components/workout/session-editor";
 import { loadExercises } from "@/lib/exercise/server";
 import { loadWorkout } from "@/lib/exercise/workouts";
@@ -36,9 +37,34 @@ async function Session({ id: idParam, finish }: { id: Promise<string>; finish: P
     userToday(session),
   ]);
   if (!workout || !exercises) return <Missing />;
-  // Editing finished workouts comes with after-the-fact logging.
-  if (workout.status !== "active") redirect("/workout");
   const profile = await loadProfile(session, today);
+  const units = profile?.units ?? "metric";
+  const weightKg = profile?.weightKg ?? null;
+
+  // A cardio workout (one entry, no sets) is edited with the cardio form.
+  const entry = workout.cardio[0];
+  if (workout.status === "done" && entry && workout.sets.length === 0) {
+    return (
+      <>
+        <h1 className="text-2xl font-semibold tracking-tight">Edit cardio</h1>
+        <CardioEditor
+          exercises={exercises}
+          units={units}
+          weightKg={weightKg}
+          today={today}
+          initial={{
+            workoutId: workout.id,
+            exerciseId: entry.exerciseId,
+            localDate: workout.localDate,
+            durationMin: entry.durationMin ?? workout.durationMin ?? 1,
+            distanceKm: entry.distanceKm,
+            speedKmh: entry.distanceKm == null ? entry.speedKmh : null,
+            kcalOverride: entry.kcalOverride,
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <SessionEditor
@@ -46,9 +72,19 @@ async function Session({ id: idParam, finish }: { id: Promise<string>; finish: P
       startedAt={workout.startedAt}
       initialSets={workout.sets}
       exercises={exercises}
-      units={profile?.units ?? "metric"}
-      weightKg={profile?.weightKg ?? null}
+      units={units}
+      weightKg={weightKg}
       openFinish={await finish}
+      logged={
+        workout.status === "done"
+          ? {
+              localDate: workout.localDate,
+              today,
+              durationMin: workout.durationMin ?? 0,
+              kcalOverride: workout.kcalOverride,
+            }
+          : null
+      }
     />
   );
 }

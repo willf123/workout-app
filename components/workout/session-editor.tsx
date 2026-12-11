@@ -4,7 +4,13 @@ import { Check, CloudOff, Loader2, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
-import { discardWorkout, finishWorkout, prefillFor, syncSets } from "@/app/(app)/workout/actions";
+import {
+  deleteWorkout,
+  finishWorkout,
+  prefillFor,
+  syncSets,
+  updateWorkoutDetails,
+} from "@/app/(app)/workout/actions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,7 +43,8 @@ import {
 } from "@/lib/exercise/session";
 import { sessionTonnage } from "@/lib/exercise/tonnage";
 import { LIFT_STEP, liftFromKg, liftToKg, liftUnit } from "@/lib/exercise/units";
-import { formatMass } from "@/lib/exercise/format";
+import { formatMass, formatMinutes } from "@/lib/exercise/format";
+import { addDays, dayLabel, DIARY_DAYS_BACK } from "@/lib/meals/dates";
 import type { Units } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -72,9 +79,9 @@ const useNowSeconds = () =>
   );
 
 /** Keeps the screen on while the session is open, where supported. */
-function useWakeLock() {
+function useWakeLock(enabled: boolean) {
   useEffect(() => {
-    if (!("wakeLock" in navigator)) return;
+    if (!enabled || !("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let disposed = false;
     const acquire = async () => {
@@ -96,8 +103,16 @@ function useWakeLock() {
       document.removeEventListener("visibilitychange", onVisible);
       void lock?.release().catch(() => {});
     };
-  }, []);
+  }, [enabled]);
 }
+
+/** A finished workout being edited (or logged after the fact) instead of a live one. */
+export type LoggedDetails = {
+  localDate: string;
+  today: string;
+  durationMin: number;
+  kcalOverride: number | null;
+};
 
 export function SessionEditor({
   workoutId,
@@ -107,6 +122,7 @@ export function SessionEditor({
   units,
   weightKg,
   openFinish,
+  logged: initialLogged,
 }: {
   workoutId: string;
   startedAt: string;
@@ -115,6 +131,8 @@ export function SessionEditor({
   units: Units;
   weightKg: number | null;
   openFinish: boolean;
+  /** Null for a live session. */
+  logged: LoggedDetails | null;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>(() => initialSets.map((s) => toRow(s, units)));
@@ -126,9 +144,12 @@ export function SessionEditor({
   );
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [finishing, setFinishing] = useState(openFinish);
+  const [finishing, setFinishing] = useState(openFinish && !initialLogged);
+  const [logged, setLogged] = useState(initialLogged);
+  const [editingDetails, setEditingDetails] = useState(false);
+  const live = logged == null;
   const now = useNowSeconds();
-  useWakeLock();
+  useWakeLock(live);
 
   // Save before the app goes to the background or the tab closes.
   useEffect(() => {
@@ -192,7 +213,8 @@ export function SessionEditor({
     const position = rows.reduce((max, r) => Math.max(max, r.position + 1), 0);
     const added = prefill.map((p, i) =>
       toRow(
-        { id: crypto.randomUUID(), exercise_id: exercise.id, position, set_no: i + 1, ...p, done: false },
+        // Logged after the fact: what you enter is what you did.
+        { id: crypto.randomUUID(), exercise_id: exercise.id, position, set_no: i + 1, ...p, done: !live },
         units,
       ),
     );
@@ -210,7 +232,7 @@ export function SessionEditor({
         position: last?.position ?? 0,
         set_no: (last?.set_no ?? 0) + 1,
         ...nextSet(last),
-        done: false,
+        done: !live,
       },
       units,
     );
@@ -241,16 +263,45 @@ export function SessionEditor({
     <div className="flex flex-col gap-4">
       <div className="sticky top-0 z-20 -mx-4 flex items-center gap-3 border-b bg-background/95 px-4 py-2 backdrop-blur">
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="font-mono text-2xl font-semibold tabular-nums" aria-label="Elapsed time">
-            {elapsedMs == null ? "–:––" : formatElapsed(elapsedMs)}
-          </span>
+          {live ? (
+            <span className="font-mono text-2xl font-semibold tabular-nums" aria-label="Elapsed time">
+              {elapsedMs == null ? "–:––" : formatElapsed(elapsedMs)}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="flex flex-col items-start text-left"
+              onClick={() => setEditingDetails(true)}
+              aria-label="Edit date, duration and calories"
+            >
+              <span className="text-lg font-semibold">{dayLabel(logged.localDate, logged.today)}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {formatMinutes(logged.durationMin)} ·{" "}
+                {logged.kcalOverride ?? strengthKcal(weightKg, logged.durationMin)} kcal · Edit
+              </span>
+            </button>
+          )}
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span className="tabular-nums">{formatMass(totals.total, units)} total</span>
             <span aria-hidden>·</span>
             <SaveIndicator status={status} />
           </span>
         </div>
-        <Button onClick={() => setFinishing(true)}>Finish</Button>
+        {live ? (
+          <Button onClick={() => setFinishing(true)}>Finish</Button>
+        ) : (
+          <Button
+            onClick={async () => {
+              if (!(await saver.flushAll())) {
+                toast.error("Your last changes aren't saved yet. Check your connection and try again.");
+                return;
+              }
+              router.push("/workout");
+            }}
+          >
+            Done
+          </Button>
+        )}
       </div>
 
       {groups.length === 0 && (
@@ -309,14 +360,34 @@ export function SessionEditor({
       </Button>
 
       <DiscardWorkout
+        live={live}
         onConfirm={async () => {
           saver.dispose();
-          const result = await discardWorkout(workoutId);
+          const result = await deleteWorkout(workoutId);
           if (!result.ok) return void toast.error(result.error);
-          toast.success("Workout discarded");
+          toast.success(live ? "Workout discarded" : "Workout deleted");
           router.replace("/workout");
         }}
       />
+
+      {logged && (
+        <DetailsSheet
+          open={editingDetails}
+          onOpenChange={setEditingDetails}
+          details={logged}
+          weightKg={weightKg}
+          onSave={async (next) => {
+            const result = await updateWorkoutDetails({ workoutId, ...next });
+            if (!result.ok) {
+              toast.error(result.error);
+              return;
+            }
+            setLogged({ ...logged, ...next });
+            setEditingDetails(false);
+            toast.success("Saved");
+          }}
+        />
+      )}
 
       <Sheet open={picking} onOpenChange={setPicking}>
         <SheetContent side="bottom" className="h-[85dvh] overflow-y-auto">
@@ -473,24 +544,25 @@ function RemoveExercise({ name, onConfirm }: { name: string; onConfirm: () => vo
   );
 }
 
-function DiscardWorkout({ onConfirm }: { onConfirm: () => Promise<void> }) {
+function DiscardWorkout({ live, onConfirm }: { live: boolean; onConfirm: () => Promise<void> }) {
   const [pending, start] = useTransition();
+  const verb = live ? "Discard" : "Delete";
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
         <Button variant="ghost" className="self-center text-destructive" disabled={pending}>
-          Discard workout
+          {verb} workout
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Discard this workout?</AlertDialogTitle>
+          <AlertDialogTitle>{verb} this workout?</AlertDialogTitle>
           <AlertDialogDescription>All its sets are deleted. This can&apos;t be undone.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep going</AlertDialogCancel>
+          <AlertDialogCancel>{live ? "Keep going" : "Cancel"}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={() => start(onConfirm)}>
-            Discard
+            {verb}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -580,5 +652,106 @@ function Stat({ label, value }: { label: string; value: string }) {
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="font-semibold tabular-nums">{value}</dd>
     </div>
+  );
+}
+
+type DetailsInput = { localDate: string; durationMin: number; kcalOverride: number | null };
+
+/** Date, duration and calories of a finished workout. */
+function DetailsSheet({
+  open,
+  onOpenChange,
+  details,
+  weightKg,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  details: LoggedDetails;
+  weightKg: number | null;
+  onSave: (next: DetailsInput) => Promise<void>;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>Workout details</SheetTitle>
+          <SheetDescription>Calories are estimated from the duration unless you enter your own.</SheetDescription>
+        </SheetHeader>
+        {open && <DetailsForm details={details} weightKg={weightKg} onSave={onSave} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DetailsForm({
+  details,
+  weightKg,
+  onSave,
+}: {
+  details: LoggedDetails;
+  weightKg: number | null;
+  onSave: (next: DetailsInput) => Promise<void>;
+}) {
+  const [date, setDate] = useState(details.localDate);
+  const [minutesText, setMinutesText] = useState(String(details.durationMin));
+  const [kcalText, setKcalText] = useState(details.kcalOverride == null ? "" : String(details.kcalOverride));
+  const [pending, start] = useTransition();
+  const id = useId();
+  const minutes = parseAmount(minutesText);
+  const minutesBad = minutes == null || minutes < 1 || minutes > 1440;
+  const kcal = kcalText.trim() === "" ? null : parseAmount(kcalText, { integer: true });
+  const kcalBad = kcalText.trim() !== "" && (kcal == null || kcal > 10000);
+  const estimate = minutesBad ? null : strengthKcal(weightKg, minutes!);
+
+  return (
+    <form
+      className="flex flex-col gap-4 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (minutesBad || kcalBad || !date) return;
+        start(() => onSave({ localDate: date, durationMin: minutes!, kcalOverride: kcal }));
+      }}
+    >
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-date`}>Date</Label>
+        <Input
+          id={`${id}-date`}
+          type="date"
+          value={date}
+          min={addDays(details.today, -DIARY_DAYS_BACK)}
+          max={details.today}
+          onChange={(e) => setDate(e.target.value)}
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-min`}>Duration (minutes)</Label>
+        <Input
+          id={`${id}-min`}
+          inputMode="numeric"
+          value={minutesText}
+          onChange={(e) => setMinutesText(e.target.value)}
+          aria-invalid={minutesBad || undefined}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-kcal`}>Calories burned (optional)</Label>
+        <Input
+          id={`${id}-kcal`}
+          inputMode="numeric"
+          placeholder={estimate ? String(estimate) : "kcal"}
+          value={kcalText}
+          onChange={(e) => setKcalText(e.target.value)}
+          aria-invalid={kcalBad || undefined}
+        />
+        <p className="text-xs text-muted-foreground">
+          {weightKg ? "Leave empty to use the estimate (MET 5.0 × your weight × time)." : "Add your weight in Settings to get an estimate."}
+        </p>
+      </div>
+      <Button type="submit" size="lg" disabled={pending || minutesBad || kcalBad}>
+        {pending ? <Loader2 className="animate-spin" /> : null} Save
+      </Button>
+    </form>
   );
 }

@@ -1,7 +1,18 @@
 import "server-only";
 import type { Session } from "@/lib/supabase/session";
+import { workoutKcal } from "./logging";
 import { type PrefillSet, type SessionSet } from "./session";
 import { tonnage } from "./tonnage";
+
+export type CardioEntryView = {
+  id: string;
+  exerciseId: string;
+  durationMin: number | null;
+  distanceKm: number | null;
+  speedKmh: number | null;
+  kcalBurned: number | null;
+  kcalOverride: number | null;
+};
 
 export type WorkoutView = {
   id: string;
@@ -13,19 +24,44 @@ export type WorkoutView = {
   kcalBurned: number | null;
   kcalOverride: number | null;
   sets: SessionSet[];
+  cardio: CardioEntryView[];
 };
 
 export type WorkoutSummary = {
   id: string;
   localDate: string;
   durationMin: number | null;
-  kcal: number | null;
+  kcal: number;
+  /** Cardio-only workouts show the activity; the rest show strength totals. */
+  cardio: { name: string; distanceKm: number | null } | null;
   exercises: number;
   tonnageKg: number;
 };
 
 const SET_COLUMNS = "id, exercise_id, position, set_no, reps, weight_kg, done";
 const WORKOUT_COLUMNS = "id, local_date, started_at, ended_at, status, duration_min, kcal_burned, kcal_override";
+const CARDIO_COLUMNS = "id, workout_id, exercise_id, duration_min, distance_km, speed_kmh, kcal_burned, kcal_override";
+
+type CardioRow = {
+  id: string;
+  workout_id: string;
+  exercise_id: string;
+  duration_min: number | string | null;
+  distance_km: number | string | null;
+  speed_kmh: number | string | null;
+  kcal_burned: number | string | null;
+  kcal_override: number | string | null;
+};
+
+const toCardio = (c: CardioRow): CardioEntryView => ({
+  id: c.id,
+  exerciseId: c.exercise_id,
+  durationMin: num(c.duration_min),
+  distanceKm: num(c.distance_km),
+  speedKmh: num(c.speed_kmh),
+  kcalBurned: num(c.kcal_burned),
+  kcalOverride: num(c.kcal_override),
+});
 
 const num = (v: number | string | null) => (v == null ? null : Number(v));
 
@@ -46,9 +82,10 @@ export async function loadActiveWorkoutId({ supabase }: Session): Promise<string
 
 /** A workout with its sets, or null when it doesn't exist or isn't the user's. */
 export async function loadWorkout({ supabase }: Session, id: string): Promise<WorkoutView | null> {
-  const [{ data: w }, { data: sets }] = await Promise.all([
+  const [{ data: w }, { data: sets }, { data: cardio }] = await Promise.all([
     supabase.from("workouts").select(WORKOUT_COLUMNS).eq("id", id).maybeSingle(),
     supabase.from("workout_sets").select(SET_COLUMNS).eq("workout_id", id).order("position").order("set_no"),
+    supabase.from("cardio_entries").select(CARDIO_COLUMNS).eq("workout_id", id).order("created_at"),
   ]);
   if (!w) return null;
   return {
@@ -61,32 +98,45 @@ export async function loadWorkout({ supabase }: Session, id: string): Promise<Wo
     kcalBurned: num(w.kcal_burned),
     kcalOverride: num(w.kcal_override),
     sets: toSets(sets ?? []),
+    cardio: (cardio ?? []).map(toCardio),
   };
 }
 
-/** The most recent finished workouts with their tonnage. */
+/** The most recent finished workouts with their tonnage or cardio activity. */
 export async function loadRecentWorkouts({ supabase }: Session, limit = 5): Promise<WorkoutSummary[]> {
   const { data: workouts } = await supabase
     .from("workouts")
     .select("id, local_date, duration_min, kcal_burned, kcal_override")
     .eq("status", "done")
+    .order("local_date", { ascending: false })
     .order("started_at", { ascending: false })
     .limit(limit);
   if (!workouts?.length) return [];
-  const { data: sets } = await supabase
-    .from("workout_sets")
-    .select("workout_id, exercise_id, reps, weight_kg, done")
-    .in(
-      "workout_id",
-      workouts.map((w) => w.id),
-    );
+  const ids = workouts.map((w) => w.id);
+  const [{ data: sets }, { data: cardio }] = await Promise.all([
+    supabase.from("workout_sets").select("workout_id, exercise_id, reps, weight_kg, done").in("workout_id", ids),
+    supabase
+      .from("cardio_entries")
+      .select(`${CARDIO_COLUMNS}, exercises(name)`)
+      .in("workout_id", ids),
+  ]);
   return workouts.map((w) => {
     const own = (sets ?? []).filter((s) => s.workout_id === w.id).map((s) => ({ ...s, weight_kg: Number(s.weight_kg) }));
+    const entries = (cardio ?? []).filter((c) => c.workout_id === w.id);
+    const kcal = workoutKcal(
+      { kcal_burned: num(w.kcal_burned), kcal_override: num(w.kcal_override) },
+      entries.map((c) => ({ kcal_burned: num(c.kcal_burned), kcal_override: num(c.kcal_override) })),
+    );
+    const first = entries[0];
     return {
       id: w.id,
       localDate: w.local_date,
       durationMin: num(w.duration_min),
-      kcal: num(w.kcal_override) ?? num(w.kcal_burned),
+      kcal,
+      cardio:
+        first && own.length === 0
+          ? { name: (first.exercises as { name: string } | null)?.name ?? "Cardio", distanceKm: num(first.distance_km) }
+          : null,
       exercises: new Set(own.map((s) => s.exercise_id)).size,
       tonnageKg: tonnage(own),
     };
