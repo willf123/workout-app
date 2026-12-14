@@ -16,9 +16,9 @@ type Props = {
 };
 
 const MACROS = [
-  { key: "protein_g", label: "Protein", color: "bg-sky-500" },
-  { key: "carbs_g", label: "Carbs", color: "bg-amber-500" },
-  { key: "fat_g", label: "Fat", color: "bg-rose-500" },
+  { key: "protein_g", label: "Protein", color: "bg-macro-protein" },
+  { key: "carbs_g", label: "Carbs", color: "bg-macro-carbs" },
+  { key: "fat_g", label: "Fat", color: "bg-macro-fat" },
 ] as const;
 
 export function DayProgress({ progress, budget, burned, eatbackPct }: Props) {

@@ -10,6 +10,12 @@
   /* Progress only: plates, the goal ring, streak days and unlocked badges. */
   --color-lime: var(--lime);
   --color-lime-soft: var(--lime-soft);
+  /* Charts and macro bars. Validated with the dataviz palette checks
+     (lightness band, CVD separation, contrast) against each mode's surface. */
+  --color-macro-protein: var(--macro-protein);
+  --color-macro-carbs: var(--macro-carbs);
+  --color-macro-fat: var(--macro-fat);
+  --color-series: var(--series);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-geist-sans);
@@ -78,6 +84,10 @@
   --radius: 0.625rem;
   --lime: #c6f432;
   --lime-soft: #eefbc4;
+  --macro-protein: #00a6f4;
+  --macro-carbs: #fe9a00;
+  --macro-fat: #ff2056;
+  --series: #257de0;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -91,6 +101,10 @@
 .dark {
   --lime: #c6f432;
   --lime-soft: #3a4a12;
+  --macro-protein: #00a6f4;
+  --macro-carbs: #d28e05;
+  --macro-fat: #ec003f;
+  --series: #338ced;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
