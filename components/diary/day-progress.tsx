@@ -30,7 +30,7 @@ export function DayProgress({ progress, budget, burned, eatbackPct }: Props) {
           <div>
             <p className="text-sm text-muted-foreground">Eaten</p>
             <p className="text-3xl font-semibold tabular-nums">
-              {kcal.eaten} <span className="text-base font-normal text-muted-foreground">kcal</span>
+              {Math.round(kcal.eaten).toLocaleString("en-US")} <span className="text-base font-normal text-muted-foreground">kcal</span>
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Your daily targets appear here once your profile is set up.
@@ -42,7 +42,7 @@ export function DayProgress({ progress, budget, burned, eatbackPct }: Props) {
               <div>
                 <p className="text-sm text-muted-foreground">{kcal.over ? "Over target" : "Remaining"}</p>
                 <p className={cn("text-3xl font-semibold tabular-nums", kcal.over && "text-destructive")}>
-                  {Math.abs(Math.round(kcal.remaining ?? 0))}{" "}
+                  {Math.abs(Math.round(kcal.remaining ?? 0)).toLocaleString("en-US")}{" "}
                   <span className="text-base font-normal text-muted-foreground">kcal</span>
                 </p>
               </div>

@@ -1,4 +1,4 @@
-import { Camera, ChartColumnBig, Dumbbell, MessageCircle, NotebookPen } from "lucide-react";
+import { Camera, ChartColumnBig, Dumbbell, MessageCircle, NotebookPen, Trophy } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -20,13 +20,18 @@ const FEATURES = [
   },
   {
     icon: Dumbbell,
-    title: "Workouts",
-    body: "Live sessions with sets, tonnage and calories burned. In progress.",
+    title: "Workouts and cardio",
+    body: "Live sessions that pre-fill last time's sets, plus runs, rides and walks with calories burned.",
   },
   {
     icon: MessageCircle,
     title: "An AI coach",
-    body: "Ask what to eat next; it sees today's numbers. In progress.",
+    body: "Ask what to eat next or how to train; it sees today's numbers.",
+  },
+  {
+    icon: Trophy,
+    title: "XP, streaks and trends",
+    body: "Earn XP for every log, keep a streak going, and watch your calories, weight and training over time.",
   },
 ] as const;
 

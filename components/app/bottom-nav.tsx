@@ -17,8 +17,17 @@ const ICONS: Record<NavHref, LucideIcon> = {
   "/trends": ChartLine,
 };
 
+/** Reads the path, so the layout renders it inside <Suspense> (cacheComponents). */
 export function BottomNav() {
-  const active = activeTab(usePathname());
+  return <NavBar active={activeTab(usePathname())} />;
+}
+
+/** The same bar with no tab marked, while the path streams in. */
+export function BottomNavFallback() {
+  return <NavBar active={null} />;
+}
+
+function NavBar({ active }: { active: NavHref | null }) {
   return (
     <nav
       aria-label="Main"

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { AppHeader, AppHeaderFallback } from "@/components/app/app-header";
-import { BottomNav } from "@/components/app/bottom-nav";
+import { BottomNav, BottomNavFallback } from "@/components/app/bottom-nav";
 
 // Shell for the signed-in app: the header with the progress bar, the page, and
 // the bottom navigation. The page leaves room for the bar (--nav-h).
@@ -13,7 +13,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </Suspense>
         {children}
       </main>
-      <BottomNav />
+      <Suspense fallback={<BottomNavFallback />}>
+        <BottomNav />
+      </Suspense>
     </>
   );
 }
