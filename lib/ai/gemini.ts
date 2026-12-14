@@ -1,10 +1,11 @@
 import "server-only";
 import { ApiError, GoogleGenAI, ThinkingLevel, type Part } from "@google/genai";
+import type { ChatTurn } from "@/lib/coach/prompt";
 import type { AnalyzeRequest } from "./input";
-import { analyzeModels } from "./models";
+import { analyzeModels, chatModels } from "./models";
 import { ANALYZE_RESPONSE_SCHEMA } from "./parse";
 
-// Shared Gemini client for /api/analyze (and later /api/chat).
+// Shared Gemini client for /api/analyze and /api/chat.
 // Server only: the API key never reaches the browser.
 
 export const ANALYZE_TIMEOUT_MS = 15_000;
@@ -61,30 +62,43 @@ export type AnalyzeOutput = {
 /**
  * Asks Gemini to itemize a meal. Returns the raw JSON text; the caller
  * validates it with parseAnalysis(). Throws GeminiError on failure.
- * All attempts share one ANALYZE_TIMEOUT_MS budget. When a fallback exists,
- * the first model gets at most FIRST_ATTEMPT_MS of it, so a stalled model
- * can't use up the time the fallback needs. A busy or slow model moves on to
- * the next one; any other failure is final.
  */
 export async function analyzeFood(
   input: AnalyzeInput,
   signal?: AbortSignal,
 ): Promise<AnalyzeOutput> {
+  return tryModels(analyzeModels(), ANALYZE_TIMEOUT_MS, FIRST_ATTEMPT_MS, signal, (model, abort) =>
+    callModel(model, input, abort),
+  );
+}
+
+/**
+ * Runs `call` against each model in turn within one shared time budget.
+ * When a fallback exists, the first model gets at most `firstMs` of it, so a
+ * stalled model can't use up the time the fallback needs. A busy or slow model
+ * moves on to the next one; any other failure is final.
+ */
+async function tryModels(
+  models: string[],
+  budgetMs: number,
+  firstMs: number,
+  signal: AbortSignal | undefined,
+  call: (model: string, abort: AbortSignal) => Promise<string>,
+): Promise<AnalyzeOutput> {
   const started = Date.now();
-  const deadline = AbortSignal.timeout(ANALYZE_TIMEOUT_MS);
-  const models = analyzeModels();
+  const deadline = AbortSignal.timeout(budgetMs);
 
   let lastError: GeminiError | undefined;
   for (const [index, model] of models.entries()) {
-    const remaining = ANALYZE_TIMEOUT_MS - (Date.now() - started);
+    const remaining = budgetMs - (Date.now() - started);
     if (remaining < MIN_ATTEMPT_MS || deadline.aborted || signal?.aborted) break;
     const isLast = index === models.length - 1;
-    const attemptMs = isLast ? remaining : Math.min(remaining, FIRST_ATTEMPT_MS);
+    const attemptMs = isLast ? remaining : Math.min(remaining, firstMs);
     const attempt = AbortSignal.timeout(attemptMs);
     const abort = AbortSignal.any(signal ? [signal, deadline, attempt] : [deadline, attempt]);
 
     try {
-      const text = await callModel(model, input, abort);
+      const text = await call(model, abort);
       return { text, model, latencyMs: Date.now() - started };
     } catch (err) {
       lastError = toGeminiError(err, attempt);
@@ -165,4 +179,51 @@ function toGeminiError(err: unknown, timeout: AbortSignal): GeminiError {
     return new GeminiError("error", err.message, err.status);
   }
   return new GeminiError("error", err instanceof Error ? err.message : String(err));
+}
+
+/* ---------- coach ---------- */
+
+/** The coach writes longer answers than analyze, so it gets a bigger budget. */
+export const CHAT_TIMEOUT_MS = 25_000;
+const CHAT_FIRST_ATTEMPT_MS = 15_000;
+
+/**
+ * One coach reply in markdown. `history` is the earlier conversation, oldest
+ * first. Like fitness-coach, a transient failure (busy, slow or an empty
+ * answer) is retried once, here on the fallback model. Throws GeminiError.
+ */
+export async function coachReply(
+  system: string,
+  history: ChatTurn[],
+  message: string,
+  signal?: AbortSignal,
+): Promise<AnalyzeOutput> {
+  const contents = [...history, { role: "user" as const, content: message }].map((t) => ({
+    role: t.role === "assistant" ? "model" : "user",
+    parts: [{ text: t.content }],
+  }));
+  return tryModels(chatModels(), CHAT_TIMEOUT_MS, CHAT_FIRST_ATTEMPT_MS, signal, async (model, abortSignal) => {
+    const response = await gemini().models.generateContent({
+      model,
+      contents,
+      config: {
+        systemInstruction: system,
+        temperature: 0.7,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 4096,
+        abortSignal,
+        httpOptions: { timeout: CHAT_TIMEOUT_MS, retryOptions: { attempts: 1 } },
+      },
+    });
+    const blocked = response.promptFeedback?.blockReason;
+    if (blocked) throw new GeminiError("blocked", `prompt blocked: ${blocked}`);
+    const text = response.text?.trim();
+    if (!text) {
+      const finish = response.candidates?.[0]?.finishReason;
+      if (finish === "SAFETY") throw new GeminiError("blocked", "reply blocked: SAFETY");
+      // fitness-coach retried an empty reply; "busy" sends it to the next model.
+      throw new GeminiError("busy", `empty reply (finishReason: ${finish ?? "unknown"})`);
+    }
+    return text;
+  });
 }

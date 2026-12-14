@@ -14,7 +14,15 @@ export const DEFAULT_FALLBACK_MODEL = "gemini-3.6-flash";
  * (set it to "none" to turn the fallback off).
  */
 export function analyzeModels(env: Record<string, string | undefined> = process.env): string[] {
-  const primary = env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  return withFallback(env.GEMINI_MODEL?.trim() || DEFAULT_MODEL, env);
+}
+
+/** Models for the coach: GEMINI_CHAT_MODEL (else GEMINI_MODEL), then the same fallback. */
+export function chatModels(env: Record<string, string | undefined> = process.env): string[] {
+  return withFallback(env.GEMINI_CHAT_MODEL?.trim() || env.GEMINI_MODEL?.trim() || DEFAULT_MODEL, env);
+}
+
+function withFallback(primary: string, env: Record<string, string | undefined>): string[] {
   const raw = env.GEMINI_FALLBACK_MODEL?.trim();
   const fallback = raw === "none" ? "" : raw || DEFAULT_FALLBACK_MODEL;
   return fallback && fallback !== primary ? [primary, fallback] : [primary];

@@ -169,6 +169,19 @@ export async function loadDayWorkouts(session: Session, date: string): Promise<W
   return summarize(session, data ?? []);
 }
 
+/** Finished workouts from `from` (a local date) on, for the coach's weekly totals. */
+export async function loadDoneWorkoutsSince(session: Session, from: string): Promise<WorkoutSummary[] | null> {
+  const { data, error } = await session.supabase
+    .from("workouts")
+    .select(SUMMARY_COLUMNS)
+    .eq("status", "done")
+    .gte("local_date", from)
+    .order("local_date")
+    .limit(100);
+  if (error) return null;
+  return summarize(session, data ?? []);
+}
+
 /** The sets from the most recent other workout that included this exercise. */
 export async function lastSetsFor({ supabase }: Session, exerciseId: string, excludeWorkoutId: string): Promise<PrefillSet[]> {
   // The latest workout by its day and start, not by when its sets were saved:
