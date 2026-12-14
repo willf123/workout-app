@@ -136,6 +136,17 @@
   }
 }
 
+/* The bottom navigation's height (h-15 plus the border and the home-indicator
+   area). --nav-offset is that height on pages that show the bar, else 0, so
+   bottom-pinned things (the coach's composer, the offline banner) clear it. */
+:root {
+  --nav-h: calc(3.75rem + 1px + env(safe-area-inset-bottom));
+  --nav-offset: 0px;
+}
+:root:has([data-bottom-nav]) {
+  --nav-offset: var(--nav-h);
+}
+
 /* A short lime pulse on the progress bar for a level-up or a new badge. */
 @keyframes xp-celebrate {
   0% {

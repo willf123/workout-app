@@ -1,4 +1,4 @@
-import { Dumbbell, LogOut, MessageCircle, Settings } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { signOut } from "@/app/(auth)/actions";
@@ -8,7 +8,8 @@ import { ProgressBar } from "@/components/progress/progress-bar";
 import { loadProgress } from "@/lib/gamification/load";
 import { getSession, getViewer } from "@/lib/supabase/session";
 
-// Top bar of the signed-in app: links, then the always-visible progress bar.
+// Top bar of the signed-in app: Settings and sign-out (the tabs are in the
+// bottom navigation), then the always-visible progress bar.
 // Guests get a "Create account" button and a note that the week they see is
 // sample data.
 export async function AppHeader() {
@@ -30,17 +31,6 @@ export async function AppHeader() {
               </Button>
             )}
             <InstallHeaderButton />
-            {/* Until the bottom navigation arrives (Day 15). */}
-            <Button asChild variant="ghost" size="icon-sm">
-              <Link href="/workout" aria-label="Workout" title="Workout">
-                <Dumbbell />
-              </Link>
-            </Button>
-            <Button asChild variant="ghost" size="icon-sm">
-              <Link href="/coach" aria-label="Coach" title="Coach">
-                <MessageCircle />
-              </Link>
-            </Button>
             <Button asChild variant="ghost" size="icon-sm">
               <Link href="/settings" aria-label="Settings" title="Settings">
                 <Settings />

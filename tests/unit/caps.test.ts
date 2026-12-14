@@ -58,6 +58,13 @@ describe("decideCap", () => {
     expect(d.message).toContain("by hand");
   });
 
+  it("tells a guest at the chat cap how many coach messages they had", () => {
+    const d = decideCap({ allowed: false, user_count: 10, global_count: null, reason: "user_cap" }, "chat", true, 10);
+    expect(d).toMatchObject({ allowed: false, reason: "user_cap" });
+    expect(!d.allowed && d.message).toContain("all 10 coach messages");
+    expect(!d.allowed && d.message).toContain("Create a free account");
+  });
+
   it("doesn't nudge members to sign up", () => {
     const d = decideCap({ allowed: false, user_count: 30, global_count: null, reason: "user_cap" }, "analyze", false, 30);
     expect(!d.allowed && d.message).not.toContain("Create a free account");

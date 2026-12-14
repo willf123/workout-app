@@ -31,7 +31,7 @@ export function Composer({ onSend, disabled }: { onSend: (text: string) => void;
   return (
     <form
       onSubmit={submit}
-      className="sticky bottom-0 -mx-4 bg-background/95 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+      className="sticky bottom-(--nav-offset) -mx-4 bg-background/95 px-4 pt-2 pb-3 backdrop-blur"
     >
       <div className="relative rounded-2xl border border-input bg-card transition-colors focus-within:border-foreground/40">
         <label htmlFor="composer" className="sr-only">
