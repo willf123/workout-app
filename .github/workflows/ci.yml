@@ -24,3 +24,10 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Catches prerender errors (e.g. a client hook outside <Suspense>) before
+      # Vercel does. The build only checks the Supabase config's shape, so
+      # placeholders are enough; no secrets are needed or used.
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
