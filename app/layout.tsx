@@ -51,7 +51,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           disableTransitionOnChange
         >
           <TooltipProvider>{children}</TooltipProvider>
-          <Toaster />
+          {/* Above the bottom navigation on pages that show it (--nav-offset is 0 elsewhere). */}
+          <Toaster
+            offset={{ bottom: "calc(var(--nav-offset) + 24px)" }}
+            mobileOffset={{ bottom: "calc(var(--nav-offset) + 16px)" }}
+          />
           <OfflineBanner />
           <InstallListener />
         </ThemeProvider>

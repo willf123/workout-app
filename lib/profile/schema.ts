@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import { ACTIVITY_LEVELS, FORMULAS, GOALS, type ActivityLevel, type Formula, type Goal } from "@/lib/nutrition/tdee";
-import { ftInToCm, lbToKg, type Units } from "@/lib/units";
+import { ftInToCm, KG_PER_LB, type Units } from "@/lib/units";
 
 export const GENDERS = ["male", "female", "non_binary", "undisclosed"] as const;
 export type Gender = (typeof GENDERS)[number];
@@ -132,7 +132,9 @@ export function parseHeight(units: Units, cm: string, ft: string, inches: string
 export function parseWeight(units: Units, raw: string): Parsed {
   const n = num(raw);
   if (!Number.isFinite(n) || n <= 0) return { error: `Enter your weight in ${units === "metric" ? "kg" : "lb"}.` };
-  const kg = units === "metric" ? Math.round(n * 10) / 10 : lbToKg(n);
+  // Pounds keep 2 decimals of kg (the column's precision), so any 0.1 lb entry
+  // shows the same again: 180 lb -> 81.65 kg -> 180.0 lb (1 decimal gave 179.9).
+  const kg = units === "metric" ? Math.round(n * 10) / 10 : Math.round(n * KG_PER_LB * 100) / 100;
   if (kg < WEIGHT_KG_MIN || kg > WEIGHT_KG_MAX) {
     return { error: units === "metric" ? "Enter a weight between 30 and 300 kg." : "Enter a weight between 67 and 661 lb." };
   }

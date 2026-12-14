@@ -155,7 +155,12 @@ describe("profile form fields", () => {
     expect(parseHeight("imperial", "", "5", "")).toEqual({ value: 152.4 });
     expect(parseHeight("imperial", "", "5", "12").error).toBeDefined();
     expect(parseHeight("metric", "40", "", "").error).toBeDefined();
-    expect(parseWeight("imperial", "180")).toEqual({ value: 81.6 });
+    expect(parseWeight("imperial", "180")).toEqual({ value: 81.65 });
+    // Every 0.1 lb entry shows the same again after saving.
+    for (const lb of ["99.9", "150.3", "180", "180.1", "245.7", "300.5"]) {
+      const { value } = parseWeight("imperial", lb);
+      expect(weightString(value!, "imperial")).toBe(String(Number(lb)));
+    }
     expect(parseWeight("metric", "68.94")).toEqual({ value: 68.9 });
     expect(parseWeight("metric", "").error).toMatch(/kg/);
     expect(parseWeight("imperial", "20").error).toBeDefined();

@@ -3,7 +3,7 @@
 // Pure, so it's unit-tested.
 
 import type { DailyTargets } from "@/lib/nutrition/tdee";
-import { cmToFtIn, kgToLb, type Units } from "@/lib/units";
+import { cmToFtIn, KG_PER_LB, kgToLb, type Units } from "@/lib/units";
 import { parseHeight, parseTarget, parseWeight, TARGET_LIMITS } from "./schema";
 
 export type HeightValue = { cm: string; ft: string; inches: string };
@@ -35,7 +35,10 @@ export function convertHeight(value: HeightValue, from: Units, to: Units): Heigh
 export function convertWeight(value: string, from: Units, to: Units): string {
   if (from === to) return value;
   const parsed = parseWeight(from, value);
-  return weightString(parsed.value ?? null, to);
+  if (parsed.value == null) return "";
+  // Straight from what was typed: the parsed kg is already rounded, and
+  // rounding it again to 1 decimal can land a step off (180 lb -> 81.6 kg).
+  return to === "metric" ? trim1(Number(value.trim()) * KG_PER_LB) : weightString(parsed.value, to);
 }
 
 export const targetStrings = (t: DailyTargets): TargetStrings => ({
