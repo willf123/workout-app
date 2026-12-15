@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { HowToButton } from "@/components/workout/exercise-guide";
 import {
   CUSTOM_CARDIO_METS,
   MUSCLE_GROUPS,
@@ -207,6 +208,7 @@ function ExerciseRow({
         body
       )}
       {e.custom && <Badge variant="secondary">Custom</Badge>}
+      <HowToButton exercise={e} />
       {e.custom && !onPick && (
         <AlertDialog>
           <AlertDialogTrigger asChild>

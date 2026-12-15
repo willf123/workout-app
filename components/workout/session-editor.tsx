@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { HowToButton } from "@/components/workout/exercise-guide";
 import { ExerciseLibrary } from "@/components/workout/exercise-library";
 import { SetSaver, type SaveStatus } from "@/lib/exercise/autosave";
 import type { Exercise } from "@/lib/exercise/library";
@@ -322,6 +323,7 @@ export function SessionEditor({
                   {formatMass(totals.byExercise.get(g.exerciseId) ?? 0, units)}
                 </span>
               </div>
+              {exercise && <HowToButton exercise={exercise} />}
               <RemoveExercise name={name} onConfirm={() => removeExercise(g.exerciseId)} />
             </header>
 

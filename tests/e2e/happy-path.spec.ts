@@ -98,6 +98,13 @@ test("guest logs a meal and a workout, earns XP and asks the coach", async ({ pa
   await page.getByRole("dialog").getByRole("button", { name: /Back squat/ }).first().click();
   const squat = visible(page.getByRole("region", { name: "Back squat" }));
   await expect(squat).toBeVisible();
+  // The exercise's guide: form cues and a demo link.
+  await squat.getByRole("button", { name: "How to do Back squat" }).click();
+  const guide = page.getByRole("dialog", { name: "Back squat" });
+  await expect(guide.getByRole("heading", { name: "How to do it" })).toBeVisible();
+  await expect(guide.getByRole("link", { name: "Watch a demo" })).toHaveAttribute("href", /youtube\.com\/results\?search_query=.*Back%20squat/);
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
   // Sets pre-fill from yesterday's demo session; add one more and tick it.
   await squat.getByRole("button", { name: "Add set" }).click();
   const doneBoxes = squat.getByRole("checkbox", { name: /Back squat set \d+ done/ });
