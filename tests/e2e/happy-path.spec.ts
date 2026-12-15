@@ -26,17 +26,29 @@ const WORKOUT_KCAL = 300;
 const EATBACK = 0.5; // the default exercise_eatback_pct
 const REPLY = "Nice work on the squats today. Keep protein around 120 g and sleep well.";
 
-let guestId: string | null = null;
+const guestIds: string[] = [];
 
 test.afterAll(async () => {
-  if (!guestId) return;
+  if (guestIds.length === 0) return;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   if (!url || !secret) return; // the nightly cron deletes week-old guests anyway
   const admin = createClient(url, secret, { auth: { persistSession: false } });
-  const { error } = await admin.auth.admin.deleteUser(guestId);
-  if (error) throw error;
+  for (const id of guestIds) {
+    const { error } = await admin.auth.admin.deleteUser(id);
+    if (error) throw error;
+  }
 });
+
+/** Starts the guest demo and records the guest for cleanup. */
+async function startDemo(page: Page, context: BrowserContext) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await page.waitForURL("**/diary", { timeout: 90_000 });
+  const id = await userIdFrom(context);
+  expect(id).toBeTruthy();
+  guestIds.push(id!);
+}
 
 test("guest logs a meal and a workout, earns XP and asks the coach", async ({ page, context }) => {
   // --- stubs
@@ -53,11 +65,7 @@ test("guest logs a meal and a workout, earns XP and asks the coach", async ({ pa
   });
 
   // --- guest demo
-  await page.goto("/");
-  await page.getByRole("button", { name: "Try the demo" }).click();
-  await page.waitForURL("**/diary", { timeout: 90_000 });
-  guestId = await userIdFrom(context);
-  expect(guestId).toBeTruthy();
+  await startDemo(page, context);
 
   const start = await calories(page);
   const xp0 = await xp(page);
@@ -120,6 +128,31 @@ test("guest logs a meal and a workout, earns XP and asks the coach", async ({ pa
   await visible(page.getByRole("button", { name: "Send message" })).click();
   await expect(visible(page.getByText(REPLY))).toBeVisible();
   expect(JSON.parse(chatBody)).toEqual({ message: "How did I do today?" });
+});
+
+test("a busy AI offers Try again, which re-sends the same meal", async ({ page, context }) => {
+  const bodies: string[] = [];
+  await page.route("**/api/analyze", async (route) => {
+    bodies.push(route.request().postData() ?? "");
+    const busy: AnalyzeResponse = {
+      ok: false,
+      error: { code: "busy", message: "The AI is busy right now. Try again or add it by hand." },
+    };
+    await route.fulfill({ json: bodies.length === 1 ? busy : MEAL });
+  });
+
+  await startDemo(page, context);
+  await page.goto("/log");
+  await visible(page.getByRole("tab", { name: "Describe" })).click();
+  await visible(page.getByLabel("What did you eat?")).fill("3 pancakes with butter");
+  await visible(page.getByRole("button", { name: "Estimate" })).click();
+
+  const alert = visible(page.getByRole("alert").filter({ hasText: "The AI couldn't help this time" }));
+  await expect(alert).toBeVisible();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(visible(page.getByText("Review your meal"))).toBeVisible();
+  expect(bodies).toHaveLength(2);
+  expect(bodies[1]).toContain("3 pancakes with butter");
 });
 
 /** With cacheComponents, Next keeps hidden copies of visited pages: act on the visible one. */

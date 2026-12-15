@@ -37,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import type { AnalyzeResponse } from "@/lib/ai/api";
+import type { AnalyzeErrorCode, AnalyzeResponse } from "@/lib/ai/api";
 import { MAX_TEXT_CHARS } from "@/lib/ai/input";
 import { compressPhoto, PhotoReadError } from "@/lib/image/compress";
 import {
@@ -55,12 +55,16 @@ import { MEAL_LABELS, type MealType } from "@/lib/meals/time";
 // favorites listed below it, so the user can always finish logging the meal.
 
 type Mode = "photo" | "text" | "favorites";
+
+/** Failures a second try can fix (a busy or stalled model, a dropped connection); not the daily caps. */
+const RETRYABLE = new Set<AnalyzeErrorCode>(["timeout", "busy", "ai_error"]);
 type AiMode = "photo" | "text" | "voice";
 type Stage =
   | { kind: "capture" }
   | { kind: "analyzing"; label: string }
   | { kind: "review"; source: AiMode; aiRaw: unknown; dropped: number; remaining: number }
-  | { kind: "manual"; error: string | null }
+  /** retry: the request that just failed, when trying it again could help. */
+  | { kind: "manual"; error: string | null; retry?: { body: FormData; source: AiMode } }
   | {
       kind: "saved";
       kcal: number;
@@ -177,7 +181,11 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
     } else {
       setDrafts([blankDraft(newKey())]);
       clearForm();
-      setStage({ kind: "manual", error: result.error.message });
+      setStage({
+        kind: "manual",
+        error: result.error.message,
+        retry: RETRYABLE.has(result.error.code) ? { body, source } : undefined,
+      });
     }
   }
 
@@ -441,6 +449,9 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
 
   // capture and manual share the tabs
   const tab = stage.kind === "manual" ? "manual" : mode;
+  // A photo retry needs the photo still attached ("Don't save the photo" drops it).
+  const retry =
+    stage.kind === "manual" && stage.retry && (stage.retry.source !== "photo" || photo) ? stage.retry : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -496,7 +507,21 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
               <Alert role="alert">
                 <TriangleAlert />
                 <AlertTitle>The AI couldn&apos;t help this time</AlertTitle>
-                <AlertDescription>{stage.error}</AlertDescription>
+                <AlertDescription>
+                  <span className="block">{stage.error}</span>
+                  {retry && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-2"
+                      onClick={() => void analyze(retry.body, retry.source)}
+                      disabled={saving}
+                    >
+                      <RotateCcw data-icon="inline-start" />
+                      Try again
+                    </Button>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
             {photo && (
@@ -516,7 +541,7 @@ export function LogScreen({ defaultMealType, favorites, logDate }: Props) {
             )}
             {editor}
             {saveFooter}
-            {stage.error && (
+            {stage.error && !retry && (
               <Button variant="ghost" size="sm" onClick={() => setStage({ kind: "capture" })} disabled={saving} className="self-start">
                 <RotateCcw data-icon="inline-start" />
                 Try the AI again
