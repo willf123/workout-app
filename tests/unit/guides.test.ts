@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "@/lib/exercise/catalog";
+import { GUIDE_MUSCLES } from "@/lib/exercise/guide-muscles";
 import { demoSearchUrl, GUIDES, guideFor } from "@/lib/exercise/guides";
+import { MAP_MUSCLES, MUSCLE_PATHS } from "@/lib/exercise/muscle-map-paths";
 
 describe("exercise guides", () => {
   it("covers every built-in strength exercise", () => {
@@ -28,6 +30,23 @@ describe("exercise guides", () => {
     expect(guideFor({ name: "Bench press", custom: false })).toBe(GUIDES["Bench press"]);
     expect(guideFor({ name: "Bench press", custom: true })).toBeNull();
     expect(guideFor({ name: "Yoga", custom: false })).toBeNull();
+  });
+
+  it("gives every guide a muscle map, and the map nothing else", () => {
+    expect(Object.keys(GUIDE_MUSCLES).sort()).toEqual(Object.keys(GUIDES).sort());
+  });
+
+  it("lists each map muscle once, with at least one main muscle", () => {
+    for (const [name, { primary, secondary }] of Object.entries(GUIDE_MUSCLES)) {
+      expect(primary.length, name).toBeGreaterThan(0);
+      const all = [...primary, ...secondary];
+      expect(new Set(all).size, name).toBe(all.length);
+    }
+  });
+
+  it("has a shape for every muscle the map can highlight", () => {
+    const drawn = new Set([...Object.keys(MUSCLE_PATHS.front), ...Object.keys(MUSCLE_PATHS.back)]);
+    expect(MAP_MUSCLES.filter((muscle) => !drawn.has(muscle))).toEqual([]);
   });
 
   it("builds an encoded YouTube search", () => {

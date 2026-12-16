@@ -4,7 +4,9 @@ import { CircleHelp, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { MuscleMap } from "@/components/workout/muscle-map";
 import { MUSCLE_LABELS } from "@/lib/exercise/catalog";
+import { GUIDE_MUSCLES } from "@/lib/exercise/guide-muscles";
 import { demoSearchUrl, guideFor } from "@/lib/exercise/guides";
 import type { Exercise } from "@/lib/exercise/library";
 
@@ -45,6 +47,7 @@ function ExerciseGuideSheet({
         <div className="flex flex-col gap-5 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {guide ? (
             <>
+              {GUIDE_MUSCLES[exercise.name] && <MuscleMap muscles={GUIDE_MUSCLES[exercise.name]} />}
               <section aria-labelledby="guide-steps" className="flex flex-col gap-2">
                 <h3 id="guide-steps" className="text-sm font-medium">
                   How to do it

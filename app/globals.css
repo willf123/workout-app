@@ -10,6 +10,8 @@
   /* Progress only: plates, the goal ring, streak days and unlocked badges. */
   --color-lime: var(--lime);
   --color-lime-soft: var(--lime-soft);
+  --color-muscle-primary: var(--muscle-primary);
+  --color-muscle-secondary: var(--muscle-secondary);
   /* Charts and macro bars. Validated with the dataviz palette checks
      (lightness band, CVD separation, contrast) against each mode's surface. */
   --color-macro-protein: var(--macro-protein);
@@ -84,6 +86,9 @@
   --radius: 0.625rem;
   --lime: #c6f432;
   --lime-soft: #eefbc4;
+  /* Muscle map in the How to sheet: main movers, then helpers. */
+  --muscle-primary: #4d7c0f;
+  --muscle-secondary: #a3e635;
   --macro-protein: #00a6f4;
   --macro-carbs: #fe9a00;
   --macro-fat: #ff2056;
@@ -101,6 +106,8 @@
 .dark {
   --lime: #c6f432;
   --lime-soft: #3a4a12;
+  --muscle-primary: #c6f432;
+  --muscle-secondary: #4d7c0f;
   --macro-protein: #00a6f4;
   --macro-carbs: #d28e05;
   --macro-fat: #ec003f;

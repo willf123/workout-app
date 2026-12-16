@@ -102,6 +102,7 @@ test("guest logs a meal and a workout, earns XP and asks the coach", async ({ pa
   await squat.getByRole("button", { name: "How to do Back squat" }).click();
   const guide = page.getByRole("dialog", { name: "Back squat" });
   await expect(guide.getByRole("heading", { name: "How to do it" })).toBeVisible();
+  await expect(guide.getByRole("img", { name: /^Muscle map\. Main: quadriceps, glutes\./ })).toBeVisible();
   await expect(guide.getByRole("link", { name: "Watch a demo" })).toHaveAttribute("href", /youtube\.com\/results\?search_query=.*Back%20squat/);
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
